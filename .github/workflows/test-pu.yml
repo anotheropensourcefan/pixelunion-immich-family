@@ -1,0 +1,89 @@
+name: Test PU
+
+# The fork's server and web suite. Upstream's test.yml is not present in this
+# fork, so these are the only runs of the server and web tests in CI. It runs on
+# every PR and push to main, and docker-pu.yml calls it to gate the release
+# build on a tag. The frontdoor has its own suite in frontdoor.yml, the mobile
+# fork tests theirs in test-pu-mobile.yml.
+on:
+  workflow_call:
+  pull_request:
+  push:
+    branches: [main]
+
+# A literal prefix, not github.workflow: when docker-pu.yml calls this file,
+# github.workflow is "Docker PU" and the group would be the caller's own,
+# cancelling or deadlocking the release run. The event name keeps a dispatched
+# release run on main apart from push runs on main. Only PR runs are cancelled.
+concurrency:
+  group: test-pu-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  server-unit:
+    name: Server Unit Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: immich-app/devtools/actions/use-mise@caac7f7e4298458a14238959504f411fc6cc7f06 # use-mise-action-v3.2.3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      # install, //:plugins, prettier, eslint, tsc, vitest
+      - name: Run checks
+        run: mise run //server:ci-unit
+
+  web-unit:
+    name: Web Unit Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: immich-app/devtools/actions/use-mise@caac7f7e4298458a14238959504f411fc6cc7f06 # use-mise-action-v3.2.3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      # sdk install + build, install, prettier, tsc + svelte-check, vitest
+      - name: Run checks
+        run: mise run //web:ci-unit
+
+  server-medium:
+    name: Server Medium Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The exif and library specs read fixtures from the e2e/test-assets
+          # submodule. Without it exiftool silently yields nothing and the specs
+          # fail on the resulting dates. Upstream's test.yml checks it out the
+          # same way.
+          submodules: 'recursive'
+
+      - name: Setup Mise
+        uses: immich-app/devtools/actions/use-mise@caac7f7e4298458a14238959504f411fc6cc7f06 # use-mise-action-v3.2.3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Needs Docker: the medium specs spin up Postgres via testcontainers and
+      # run the migrations before each suite. Slowest job in the pipeline.
+      - name: Run medium tests
+        run: mise run //server:ci-medium

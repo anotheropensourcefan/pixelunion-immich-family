@@ -1,0 +1,12 @@
+---
+description: Ask the user to download large files instead of downloading them autonomously
+alwaysApply: true
+---
+
+# Large downloads
+
+When a task needs a large download, such as an SDK, toolchain, emulator image, or other multi-hundred-megabyte archive, do not download or install it yourself.
+
+Give the user the exact download link and the version or filename to get. Wait until they provide the local path, then continue with that path.
+
+Small project assets, package installs already required by the repo, and ordinary command output are fine to fetch.

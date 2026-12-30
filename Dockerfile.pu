@@ -1,0 +1,25 @@
+# production-builder-base image
+FROM ghcr.io/immich-app/base-server-dev:202610021601@sha256:a97a4e83561eca4bee1a636d05642f354aefb8ceeb84c969f3ac372b4cde24a8 AS prod-builder-base
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+  CI=1 \
+  COREPACK_HOME=/tmp
+
+RUN npm install --global corepack@latest && \
+  corepack enable pnpm
+
+# web production build
+FROM prod-builder-base AS web-prod
+
+WORKDIR /usr/src/app
+COPY ./package* ./pnpm* .pnpmfile.cjs ./
+COPY ./web ./web/
+COPY ./i18n ./i18n/
+COPY ./packages ./packages/
+RUN SHARP_IGNORE_GLOBAL_LIBVIPS=true pnpm --filter @immich/sdk --filter immich-web --frozen-lockfile --force install
+RUN pnpm --filter @immich/sdk build
+RUN pnpm --filter immich-web build
+
+RUN ls -la
+
+FROM nginx
+COPY --from=web-prod /usr/src/app/web/build /usr/share/nginx/html
