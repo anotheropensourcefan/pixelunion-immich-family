@@ -62,6 +62,17 @@ void main() {
       expect(people, isEmpty);
     });
 
+    test('getPeopleForAsset returns the same people as the watch query', () async {
+      final user = await ctx.newUser();
+      final asset = await ctx.newRemoteAsset(ownerId: user.id);
+      final person = await ctx.newPerson(ownerId: user.id, name: 'Alice');
+      await ctx.newFace(assetId: asset.id, personId: person.id);
+
+      final people = await sut.getPeopleForAsset(asset.id);
+
+      expect(people.map((item) => item.id), [person.id]);
+    });
+
     test('does not return people from other assets', () async {
       final user = await ctx.newUser();
       final asset = await ctx.newRemoteAsset(ownerId: user.id);

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/constants/colors.dart';
 import 'package:immich_mobile/constants/enums.dart';
+import 'package:immich_mobile/domain/models/album/local_album_sort.dart';
 import 'package:immich_mobile/domain/models/log.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/models/value_codec.dart';
+import 'package:immich_mobile/domain/utils/album_favorites_naming.dart';
 import 'package:immich_mobile/providers/album/album_sort_by_options.provider.dart';
 import 'package:immich_mobile/utils/semver.dart';
 
@@ -35,6 +37,12 @@ enum SettingsKey<T> {
   albumSortMode<AlbumSortMode>(codec: EnumCodec(AlbumSortMode.values)),
   albumIsReverse<bool>(),
   albumIsGrid<bool>(),
+  localAlbumSortMode<LocalAlbumSortMode>(codec: EnumCodec(LocalAlbumSortMode.values)),
+  localAlbumIsReverse<bool>(),
+  albumFavoritesMarkTarget<AlbumFavoritesMarkTarget>(codec: EnumCodec(AlbumFavoritesMarkTarget.values)),
+  albumFavoritesMarkerPosition<AlbumFavoritesMarkerPosition>(codec: EnumCodec(AlbumFavoritesMarkerPosition.values)),
+  albumFavoritesMarkerText<String>(),
+  albumCompanionAlbumIds<Map<String, String>>(codec: MapCodec(PrimitiveCodec.string, PrimitiveCodec.string)),
 
   // Backup
   backupEnabled<bool>(),
@@ -49,6 +57,7 @@ enum SettingsKey<T> {
   timelineGroupAssetsBy<GroupAssetsBy>(codec: EnumCodec(GroupAssetsBy.values)),
   timelineStorageIndicator<bool>(),
   timelineSmoothScrubbing<bool>(),
+  timelineShareOverlay<TimelineShareOverlay>(codec: EnumCodec(TimelineShareOverlay.values)),
 
   // Log
   logLevel<LogLevel>(codec: EnumCodec(LogLevel.values)),

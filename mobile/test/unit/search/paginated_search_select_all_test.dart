@@ -23,7 +23,7 @@ void main() {
     location: SearchLocationFilter(),
     camera: SearchCameraFilter(),
     date: SearchDateFilter(),
-    display: SearchDisplayFilters(isNotInAlbum: false, isArchive: false, isFavorite: false),
+    display: SearchDisplayFilters(),
     rating: SearchRatingFilter(),
     mediaType: AssetType.other,
     filename: 'mamie',
@@ -51,17 +51,19 @@ void main() {
     final firstPage = [RemoteAssetFactory.create(id: '1'), RemoteAssetFactory.create(id: '2')];
     final secondPage = [RemoteAssetFactory.create(id: '3')];
 
-    when(() => searchService.search(filter, 1)).thenAnswer((_) async => SearchResult(assets: firstPage, nextPage: 2));
-    when(() => searchService.search(filter, 2)).thenAnswer((_) async => SearchResult(assets: secondPage));
+    when(
+      () => searchService.search(filter, ''),
+    ).thenAnswer((_) async => SearchResult(assets: firstPage, nextPage: 'cursor-2'));
+    when(() => searchService.search(filter, 'cursor-2')).thenAnswer((_) async => SearchResult(assets: secondPage));
 
     await notifier.search(filter);
     expect(notifier.state.assets, firstPage);
-    expect(notifier.state.nextPage, 2);
+    expect(notifier.state.nextPage, 'cursor-2');
 
     await notifier.loadAllRemaining();
 
     expect(notifier.state.assets.map((asset) => (asset as RemoteAsset).id), ['1', '2', '3']);
     expect(notifier.state.nextPage, isNull);
-    verify(() => searchService.search(filter, 2)).called(1);
+    verify(() => searchService.search(filter, 'cursor-2')).called(1);
   });
 }

@@ -115,5 +115,38 @@ void main() {
       verify(() => albumApiRepository.createDriftAlbum('Vacances', owner, assetIds: any(named: 'assetIds'))).called(1);
       verify(() => localAlbumRepository.linkRemoteAlbum(localAlbum.id, created.id)).called(1);
     });
+
+    test('links by explicit target album id when names differ', () async {
+      final targetAlbum = RemoteAlbumFactory.create(id: 'remote-happy', name: 'Happy Christmas!', ownerId: owner.id);
+      final localAlbum = LocalAlbumFactory.create(id: 'local-xmas', name: 'Christmas');
+      when(() => remoteAlbumRepository.get(targetAlbum.id)).thenAnswer((_) async => targetAlbum);
+      when(() => localAlbumRepository.linkRemoteAlbum(localAlbum.id, targetAlbum.id)).thenAnswer((_) async {});
+
+      final result = await service.ensureLinkedRemoteAlbum(localAlbum, owner, targetAlbumId: targetAlbum.id);
+
+      expect(result.id, targetAlbum.id);
+      expect(result.name, 'Happy Christmas!');
+      verify(() => localAlbumRepository.linkRemoteAlbum(localAlbum.id, targetAlbum.id)).called(1);
+      verifyNever(() => remoteAlbumRepository.getByName(any(), any()));
+      verifyNever(() => albumApiRepository.createDriftAlbum(any(), any(), assetIds: any(named: 'assetIds')));
+    });
+
+    test('replaces an existing link when a different target album id is given', () async {
+      final previous = RemoteAlbumFactory.create(id: 'remote-old', name: 'Christmas', ownerId: owner.id);
+      final targetAlbum = RemoteAlbumFactory.create(id: 'remote-new', name: 'Happy Christmas!', ownerId: owner.id);
+      final localAlbum = LocalAlbumFactory.create(
+        id: 'local-xmas',
+        name: 'Christmas',
+        linkedRemoteAlbumId: previous.id,
+      );
+      when(() => remoteAlbumRepository.get(targetAlbum.id)).thenAnswer((_) async => targetAlbum);
+      when(() => localAlbumRepository.linkRemoteAlbum(localAlbum.id, targetAlbum.id)).thenAnswer((_) async {});
+
+      final result = await service.ensureLinkedRemoteAlbum(localAlbum, owner, targetAlbumId: targetAlbum.id);
+
+      expect(result.id, targetAlbum.id);
+      verify(() => localAlbumRepository.linkRemoteAlbum(localAlbum.id, targetAlbum.id)).called(1);
+      verifyNever(() => remoteAlbumRepository.get(previous.id));
+    });
   });
 }

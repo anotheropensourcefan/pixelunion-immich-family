@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_selector.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/common/immich_sliver_app_bar.dart';
 
@@ -22,6 +23,7 @@ class _AlbumsPageState extends ConsumerState<AlbumsPage> {
 
   Future<void> onRefresh() async {
     await ref.read(remoteAlbumProvider.notifier).refresh();
+    await ref.read(autoAlbumSyncWatcherProvider.notifier).syncNow();
   }
 
   @override
@@ -32,7 +34,8 @@ class _AlbumsPageState extends ConsumerState<AlbumsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final albumCount = ref.watch(remoteAlbumProvider.select((state) => state.albums.length));
+    final albums = ref.watch(remoteAlbumProvider.select((state) => state.albums));
+    final albumCount = ref.watch(companionAlbumIndexProvider).hideCompanions(albums).length;
     final showScrollbar = albumCount > 20;
 
     final scrollView = CustomScrollView(
@@ -52,6 +55,7 @@ class _AlbumsPageState extends ConsumerState<AlbumsPage> {
           showUploadButton: false,
         ),
         AlbumSelector(
+          groupSubalbums: true,
           onAlbumSelected: (album) {
             unawaited(context.router.push(RemoteAlbumRoute(album: album)));
           },

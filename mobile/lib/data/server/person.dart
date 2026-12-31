@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/server/api_repository.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
@@ -23,14 +25,71 @@ class PersonApiRepository extends ApiRepository {
       birthDate: birthdayUtc == null ? const Optional.absent() : Optional.present(birthdayUtc),
       featureFaceAssetId: featureFaceAssetId == null ? const Optional.absent() : Optional.present(featureFaceAssetId),
     );
-    final response = await checkNull(_api.updatePerson(id, dto));
-    return _toPerson(response);
+
+    final response = await _api.updatePersonWithHttpInfo(id, dto);
+    if (response.statusCode >= 400) {
+      throw ApiException(response.statusCode, response.body);
+    }
+
+    // A 2xx means the server already applied the update. Parse failures must not
+    // surface as a UI error after the featured photo was saved.
+    try {
+      final body = response.bodyBytes.isNotEmpty ? utf8.decode(response.bodyBytes) : response.body;
+      if (body.trim().isNotEmpty) {
+        final decoded = ApiClient.fromJson(json.decode(body), 'PersonResponseDto');
+        if (decoded is PersonResponseDto) {
+          return _toPerson(decoded);
+        }
+      }
+    } catch (_) {
+      // Fall through to a follow-up GET.
+    }
+
+    try {
+      return await get(id);
+    } catch (_) {
+      return Person(id: id, name: name ?? '', birthDate: birthday, updatedAt: DateTime.now());
+    }
   }
 
   /// Merge [ids] into the first person. Returns the number of successful merge results.
+  ///
+  /// A 2xx response means the server already applied the merge. Missing or unexpected
+  /// bodies still count as success so the UI does not report a failure after the fact.
   Future<int> merge(List<String> ids) async {
-    final response = await checkNull(_api.mergePeople(MergePersonDto(ids: ids)));
-    return response.where((result) => result.success).length;
+    final response = await _api.mergePeopleWithHttpInfo(MergePersonDto(ids: ids));
+    if (response.statusCode >= 400) {
+      throw ApiException(response.statusCode, response.body);
+    }
+
+    try {
+      final body = response.bodyBytes.isNotEmpty ? utf8.decode(response.bodyBytes) : response.body;
+      if (body.trim().isEmpty) {
+        return ids.length;
+      }
+
+      final decoded = json.decode(body);
+      if (decoded is! List) {
+        return ids.length;
+      }
+
+      var successes = 0;
+      for (final row in decoded) {
+        if (row is Map && row['success'] == true) {
+          successes += 1;
+        }
+      }
+
+      if (decoded.isNotEmpty && successes == 0) {
+        throw ApiException(response.statusCode, body);
+      }
+
+      return successes == 0 ? ids.length : successes;
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      return ids.length;
+    }
   }
 
   static Person _toPerson(PersonResponseDto dto) =>

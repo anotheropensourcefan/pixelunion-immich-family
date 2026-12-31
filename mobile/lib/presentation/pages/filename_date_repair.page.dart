@@ -8,6 +8,7 @@ import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/pages/filename_date_pattern_grid.page.dart';
 import 'package:immich_mobile/providers/infrastructure/filename_date_repair.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
@@ -133,6 +134,12 @@ class FilenameDateRepairPage extends HookConsumerWidget {
       }
     }
 
+    Future<void> openPatternDetails(FilenameDatePatternGroup group) {
+      return Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => FilenameDatePatternGridPage(group: group)));
+    }
+
     final result = scan.value;
     final acceptedCount =
         result?.groups
@@ -155,6 +162,7 @@ class FilenameDateRepairPage extends HookConsumerWidget {
                 for (var i = 0; i < result.groups.length; i++)
                   _PatternCard(
                     group: result.groups[i],
+                    onOpenDetails: () => unawaited(openPatternDetails(result.groups[i])),
                     onAccept: () => unawaited(
                       updateGroup(i, result.groups[i].copyWith(decision: FilenameDatePatternDecision.accepted)),
                     ),
@@ -167,9 +175,7 @@ class FilenameDateRepairPage extends HookConsumerWidget {
                 Text(context.t.filename_date_repair_unmatched, style: context.textTheme.titleSmall),
                 const SizedBox(height: 8),
                 if (result.unmatched.isEmpty) Text(context.t.filename_date_repair_unmatched_none),
-                for (final asset in result.unmatched.take(30)) Text(asset.name, style: context.textTheme.bodySmall),
-                if (result.unmatched.length > 30)
-                  Text(context.t.filename_date_repair_unmatched_more(count: result.unmatched.length - 30)),
+                for (final asset in result.unmatched) Text(asset.name, style: context.textTheme.bodySmall),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () => unawaited(addCustomPattern()),
@@ -191,16 +197,24 @@ class FilenameDateRepairPage extends HookConsumerWidget {
 }
 
 class _PatternCard extends StatelessWidget {
-  const _PatternCard({required this.group, required this.onAccept, required this.onReject, required this.onEdit});
+  const _PatternCard({
+    required this.group,
+    required this.onOpenDetails,
+    required this.onAccept,
+    required this.onReject,
+    required this.onEdit,
+  });
 
   final FilenameDatePatternGroup group;
+  final VoidCallback onOpenDetails;
   final VoidCallback onAccept;
   final VoidCallback onReject;
   final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
-    final examples = group.candidates.take(3).map((candidate) => candidate.asset.name).join('\n');
+    final pendingCount = group.pendingCandidates.length;
+    final skippedCount = group.candidates.length - pendingCount;
     final decisionLabel = switch (group.decision) {
       FilenameDatePatternDecision.accepted => context.t.filename_date_repair_accepted,
       FilenameDatePatternDecision.rejected => context.t.filename_date_repair_rejected,
@@ -209,29 +223,39 @@ class _PatternCard extends StatelessWidget {
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(group.pattern.label, style: context.textTheme.titleSmall),
-            const SizedBox(height: 4),
-            Text(group.pattern.regex, style: context.textTheme.bodySmall),
-            const SizedBox(height: 8),
-            Text(context.t.filename_date_repair_match_count(count: group.candidates.length)),
-            Text(decisionLabel),
-            const SizedBox(height: 8),
-            Text(examples, style: context.textTheme.bodySmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                TextButton(onPressed: onAccept, child: Text(context.t.accept)),
-                TextButton(onPressed: onEdit, child: Text(context.t.edit)),
-                TextButton(onPressed: onReject, child: Text(context.t.filename_date_repair_reject)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpenDetails,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(group.pattern.label, style: context.textTheme.titleSmall),
+              const SizedBox(height: 4),
+              Text(group.pattern.regex, style: context.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              Text(context.t.filename_date_repair_match_count(count: group.candidates.length)),
+              Text(context.t.filename_date_repair_pending_count(count: pendingCount)),
+              if (skippedCount > 0) Text(context.t.filename_date_repair_skipped_count(count: skippedCount)),
+              Text(decisionLabel),
+              const SizedBox(height: 4),
+              Text(context.t.filename_date_repair_open_grid, style: context.textTheme.bodySmall),
+              if (pendingCount == 0) ...[
+                const SizedBox(height: 8),
+                Text(context.t.filename_date_repair_no_pending, style: context.textTheme.bodySmall),
               ],
-            ),
-          ],
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(onPressed: onAccept, child: Text(context.t.accept)),
+                  TextButton(onPressed: onEdit, child: Text(context.t.edit)),
+                  TextButton(onPressed: onReject, child: Text(context.t.filename_date_repair_reject)),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -252,7 +276,10 @@ Future<String?> _editRegex(BuildContext context, String initial) async {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.t.cancel)),
-          TextButton(onPressed: () => Navigator.of(context).pop(controller.text.trim()), child: Text(context.t.confirm)),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+            child: Text(context.t.confirm),
+          ),
         ],
       );
     },

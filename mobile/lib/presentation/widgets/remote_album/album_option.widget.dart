@@ -13,6 +13,7 @@ class RemoteAlbumOption extends StatelessWidget {
     this.onCreateSharedLink,
     this.onToggleAlbumOrder,
     this.onEditAlbum,
+    this.onCreateSubalbum,
     this.onShowOptions,
     this.iconColor,
     this.iconShadows,
@@ -25,6 +26,7 @@ class RemoteAlbumOption extends StatelessWidget {
   final VoidCallback? onCreateSharedLink;
   final VoidCallback? onToggleAlbumOrder;
   final VoidCallback? onEditAlbum;
+  final VoidCallback? onCreateSubalbum;
   final VoidCallback? onShowOptions;
   final Color? iconColor;
   final List<Shadow>? iconShadows;
@@ -46,6 +48,17 @@ class RemoteAlbumOption extends StatelessWidget {
           label: context.t.add_photos,
           iconData: Icons.add_a_photo,
           onPressed: onAddPhotos,
+          menuItem: true,
+        ),
+      );
+    }
+
+    if (onCreateSubalbum != null) {
+      menuChildren.add(
+        BaseActionButton(
+          label: context.t.create_subalbum,
+          iconData: Icons.create_new_folder_outlined,
+          onPressed: onCreateSubalbum,
           menuItem: true,
         ),
       );

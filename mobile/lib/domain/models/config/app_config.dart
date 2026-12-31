@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:immich_mobile/constants/colors.dart';
 import 'package:immich_mobile/constants/enums.dart';
+import 'package:immich_mobile/domain/models/album/local_album_sort.dart';
 import 'package:immich_mobile/domain/models/config/album_config.dart';
 import 'package:immich_mobile/domain/models/config/backup_config.dart';
 import 'package:immich_mobile/domain/models/config/cleanup_config.dart';
@@ -18,6 +19,7 @@ import 'package:immich_mobile/domain/models/config/viewer_config.dart';
 import 'package:immich_mobile/domain/models/log.model.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
+import 'package:immich_mobile/domain/utils/album_favorites_naming.dart';
 import 'package:immich_mobile/providers/album/album_sort_by_options.provider.dart';
 import 'package:immich_mobile/utils/semver.dart';
 
@@ -66,6 +68,12 @@ abstract class AppConfig with _$AppConfig {
             .albumSortMode => album.sortMode,
             .albumIsReverse => album.isReverse,
             .albumIsGrid => album.isGrid,
+            .localAlbumSortMode => album.localSortMode,
+            .localAlbumIsReverse => album.localIsReverse,
+            .albumFavoritesMarkTarget => album.favoritesMarkTarget,
+            .albumFavoritesMarkerPosition => album.favoritesMarkerPosition,
+            .albumFavoritesMarkerText => album.favoritesMarkerText,
+            .albumCompanionAlbumIds => album.companionAlbumIds,
             .backupEnabled => backup.enabled,
             .backupUseCellularForVideos => backup.useCellularForVideos,
             .backupUseCellularForPhotos => backup.useCellularForPhotos,
@@ -76,6 +84,7 @@ abstract class AppConfig with _$AppConfig {
             .timelineGroupAssetsBy => timeline.groupAssetsBy,
             .timelineStorageIndicator => timeline.storageIndicator,
             .timelineSmoothScrubbing => timeline.smoothScrubbing,
+            .timelineShareOverlay => timeline.shareOverlay,
             .mapShowFavoriteOnly => map.favoritesOnly,
             .mapRelativeDate => map.relativeDays,
             .mapCustomFrom => map.customFrom,
@@ -123,6 +132,16 @@ abstract class AppConfig with _$AppConfig {
       .albumSortMode => copyWith(album: album.copyWith(sortMode: value as AlbumSortMode)),
       .albumIsReverse => copyWith(album: album.copyWith(isReverse: value as bool)),
       .albumIsGrid => copyWith(album: album.copyWith(isGrid: value as bool)),
+      .localAlbumSortMode => copyWith(album: album.copyWith(localSortMode: value as LocalAlbumSortMode)),
+      .localAlbumIsReverse => copyWith(album: album.copyWith(localIsReverse: value as bool)),
+      .albumFavoritesMarkTarget => copyWith(
+        album: album.copyWith(favoritesMarkTarget: value as AlbumFavoritesMarkTarget),
+      ),
+      .albumFavoritesMarkerPosition => copyWith(
+        album: album.copyWith(favoritesMarkerPosition: value as AlbumFavoritesMarkerPosition),
+      ),
+      .albumFavoritesMarkerText => copyWith(album: album.copyWith(favoritesMarkerText: value as String)),
+      .albumCompanionAlbumIds => copyWith(album: album.copyWith(companionAlbumIds: value as Map<String, String>)),
       .backupEnabled => copyWith(backup: backup.copyWith(enabled: value as bool)),
       .backupUseCellularForVideos => copyWith(backup: backup.copyWith(useCellularForVideos: value as bool)),
       .backupUseCellularForPhotos => copyWith(backup: backup.copyWith(useCellularForPhotos: value as bool)),
@@ -133,6 +152,7 @@ abstract class AppConfig with _$AppConfig {
       .timelineGroupAssetsBy => copyWith(timeline: timeline.copyWith(groupAssetsBy: value as GroupAssetsBy)),
       .timelineStorageIndicator => copyWith(timeline: timeline.copyWith(storageIndicator: value as bool)),
       .timelineSmoothScrubbing => copyWith(timeline: timeline.copyWith(smoothScrubbing: value as bool)),
+      .timelineShareOverlay => copyWith(timeline: timeline.copyWith(shareOverlay: value as TimelineShareOverlay)),
       .mapShowFavoriteOnly => copyWith(map: map.copyWith(favoritesOnly: value as bool)),
       .mapRelativeDate => copyWith(map: map.copyWith(relativeDays: value as int)),
       .mapCustomFrom => copyWith(map: map.copyWith(customFrom: .fromNullable(value as DateTime?))),

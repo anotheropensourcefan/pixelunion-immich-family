@@ -21,6 +21,8 @@ enum StoreKey<T> {
 
   syncMigrationStatus<String>._(1013),
   filenameDateCustomPatterns<String>._(2000),
+  puSavedServers<String>._(2001),
+  autoAlbums<String>._(2002),
 
   // Legacy keys that have been migrated to the new metadata store
   legacyBackupRequireCharging<bool>._(7),

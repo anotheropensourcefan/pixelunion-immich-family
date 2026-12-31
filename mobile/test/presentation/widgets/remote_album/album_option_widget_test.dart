@@ -71,6 +71,31 @@ void main() {
       expect(find.byIcon(Icons.add_a_photo), findsNothing);
     });
 
+    testWidgets('shows create subalbum option when onCreateSubalbum is provided', (tester) async {
+      bool createSubalbumCalled = false;
+
+      await tester.pumpConsumerWidget(RemoteAlbumOption(onCreateSubalbum: () => createSubalbumCalled = true));
+
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.create_new_folder_outlined), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.create_new_folder_outlined));
+      await tester.pumpAndSettle();
+
+      expect(createSubalbumCalled, isTrue);
+    });
+
+    testWidgets('hides create subalbum option when onCreateSubalbum is null', (tester) async {
+      await tester.pumpConsumerWidget(RemoteAlbumOption(onEditAlbum: () {}));
+
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.create_new_folder_outlined), findsNothing);
+    });
+
     testWidgets('shows add users option when onAddUsers is provided', (tester) async {
       bool addUsersCalled = false;
 
@@ -235,6 +260,7 @@ void main() {
         RemoteAlbumOption(
           onEditAlbum: () {},
           onAddPhotos: () {},
+          onCreateSubalbum: () {},
           onAddUsers: () {},
           onLeaveAlbum: () {},
           onToggleAlbumOrder: () {},
@@ -249,6 +275,7 @@ void main() {
 
       expect(find.byIcon(Icons.edit), findsOneWidget);
       expect(find.byIcon(Icons.add_a_photo), findsOneWidget);
+      expect(find.byIcon(Icons.create_new_folder_outlined), findsOneWidget);
       expect(find.byIcon(Icons.group_add), findsOneWidget);
       expect(find.byIcon(Icons.person_remove_rounded), findsOneWidget);
       expect(find.byIcon(Icons.swap_vert_rounded), findsOneWidget);
@@ -266,6 +293,7 @@ void main() {
 
       expect(find.byIcon(Icons.edit), findsNothing);
       expect(find.byIcon(Icons.add_a_photo), findsNothing);
+      expect(find.byIcon(Icons.create_new_folder_outlined), findsNothing);
       expect(find.byIcon(Icons.group_add), findsNothing);
       expect(find.byIcon(Icons.person_remove_rounded), findsNothing);
       expect(find.byIcon(Icons.swap_vert_rounded), findsNothing);
@@ -312,6 +340,7 @@ void main() {
           RemoteAlbumOption(
             onEditAlbum: () {},
             onAddPhotos: () {},
+            onCreateSubalbum: () {},
             onAddUsers: () {},
             onToggleAlbumOrder: () {},
             onCreateSharedLink: () {},
@@ -326,6 +355,7 @@ void main() {
         // Owner should see all management options
         expect(find.byIcon(Icons.edit), findsOneWidget);
         expect(find.byIcon(Icons.add_a_photo), findsOneWidget);
+        expect(find.byIcon(Icons.create_new_folder_outlined), findsOneWidget);
         expect(find.byIcon(Icons.group_add), findsOneWidget);
         expect(find.byIcon(Icons.swap_vert_rounded), findsOneWidget);
         expect(find.byIcon(Icons.link), findsOneWidget);
@@ -351,6 +381,7 @@ void main() {
         expect(find.byIcon(Icons.person_remove_rounded), findsOneWidget);
         // Cannot see owner-only options
         expect(find.byIcon(Icons.edit), findsNothing);
+        expect(find.byIcon(Icons.create_new_folder_outlined), findsNothing);
         expect(find.byIcon(Icons.group_add), findsNothing);
         expect(find.byIcon(Icons.swap_vert_rounded), findsNothing);
         expect(find.byIcon(Icons.link), findsNothing);
@@ -371,6 +402,7 @@ void main() {
         // Cannot see any other options
         expect(find.byIcon(Icons.edit), findsNothing);
         expect(find.byIcon(Icons.add_a_photo), findsNothing);
+        expect(find.byIcon(Icons.create_new_folder_outlined), findsNothing);
         expect(find.byIcon(Icons.group_add), findsNothing);
         expect(find.byIcon(Icons.swap_vert_rounded), findsNothing);
         expect(find.byIcon(Icons.link), findsNothing);

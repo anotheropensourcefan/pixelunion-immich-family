@@ -5,8 +5,10 @@ import 'package:immich_ui/immich_ui.dart';
 class ToastOption {
   final Duration? timeout;
   final FutureOr<void> Function()? onUndo;
+  final String? actionLabel;
+  final FutureOr<void> Function()? onAction;
 
-  const ToastOption({this.timeout, this.onUndo});
+  const ToastOption({this.timeout, this.onUndo, this.actionLabel, this.onAction});
 }
 
 class ToastService {
@@ -23,11 +25,11 @@ class ToastService {
 
 extension on ToastOption {
   SnackbarAction? get action {
-    final onUndo = this.onUndo;
-    if (onUndo == null) {
+    final callback = onAction ?? onUndo;
+    if (callback == null) {
       return null;
     }
 
-    return SnackbarAction(onPressed: onUndo);
+    return SnackbarAction(label: actionLabel, onPressed: callback);
   }
 }

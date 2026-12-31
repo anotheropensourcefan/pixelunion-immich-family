@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline.repository.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -163,6 +164,36 @@ void main() {
 
       final assets = await query.assetSource(0, 10);
       expect(assets.map((asset) => (asset as RemoteAsset).id), [shiftedLater.id, shiftedEarlier.id]);
+    });
+  });
+
+  group('main year grouping', () {
+    test('returns one bucket per calendar year', () async {
+      final user = await ctx.newUser();
+      await ctx.newRemoteAsset(
+        id: 'next-year',
+        ownerId: user.id,
+        createdAt: DateTime.utc(2024, 12, 31, 23),
+        localDateTime: DateTime.utc(2025, 1, 1, 8),
+      );
+      await ctx.newRemoteAsset(
+        id: 'this-year-late',
+        ownerId: user.id,
+        createdAt: DateTime.utc(2025, 1, 1, 1),
+        localDateTime: DateTime.utc(2024, 12, 31, 20),
+      );
+      await ctx.newRemoteAsset(
+        id: 'this-year-early',
+        ownerId: user.id,
+        createdAt: DateTime.utc(2024, 6, 15, 12),
+        localDateTime: DateTime.utc(2024, 6, 15, 12),
+      );
+
+      final buckets = await sut.main([user.id], GroupAssetsBy.year).bucketSource().first;
+
+      expect(buckets, hasLength(2));
+      expect(buckets.map((bucket) => (bucket as TimeBucket).date.year), [2025, 2024]);
+      expect(buckets.map((bucket) => bucket.assetCount), [1, 2]);
     });
   });
 

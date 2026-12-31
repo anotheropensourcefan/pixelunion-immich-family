@@ -5,6 +5,7 @@ import 'package:immich_mobile/data/store/user_metadata.dart';
 import 'package:immich_mobile/data/store/util/cache.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
+import 'package:immich_mobile/utils/debug_print.dart';
 
 /// People representing collections of faces and assets
 ///
@@ -48,8 +49,24 @@ final _allProvider = StreamProvider.autoDispose<List<Person>>((ref) async* {
       .distinct(const ListEquality<Person>().equals);
 });
 
+/// Local preview of a newly chosen featured photo, keyed by person id.
+///
+/// The server generates the cropped face thumbnail asynchronously, so avatars
+/// show this asset until the app restarts and the person thumbnail is current.
+final personFeaturedPreviewProvider = StateProvider<Map<String, String>>((ref) => const {});
+
 class PersonMutations extends StoreMutations {
   const PersonMutations._(super.ref);
+
+  /// Visible people that already have a name, including those below the face-count threshold.
+  Future<List<Person>> visibleNamed() {
+    return read(_peopleDb).getVisibleNamed();
+  }
+
+  /// People present on [assetId], read once from the local DB.
+  Future<List<Person>> peopleOnAsset(String assetId) {
+    return read(_peopleDb).getPeopleForAsset(assetId);
+  }
 
   /// Update a person's name
   Future<int> updateName(String personId, String name) async {
@@ -65,9 +82,22 @@ class PersonMutations extends StoreMutations {
 
   /// Use [assetId] as the person's featured profile photo
   Future<Person> updateFeatureFace(String personId, String assetId) async {
-    final person = await read(personApiRepositoryProvider).update(personId, featureFaceAssetId: assetId);
-    await read(_peopleDb).updateFeatureFace(personId, assetId: assetId, updatedAt: person.updatedAt);
-    return person;
+    final remote = await read(personApiRepositoryProvider).update(personId, featureFaceAssetId: assetId);
+    final cacheBust = DateTime.now();
+
+    try {
+      await read(_peopleDb).updateFeatureFace(personId, assetId: assetId, updatedAt: cacheBust);
+    } catch (error) {
+      // Server update already succeeded; sync will repair the local person row.
+      dPrint(() => 'Failed to apply local featured photo: $error');
+    }
+
+    final current = read(personFeaturedPreviewProvider);
+    read(personFeaturedPreviewProvider.notifier).state = {...current, personId: assetId};
+
+    final local = await read(_peopleDb).get(personId);
+    final name = (local != null && local.name.isNotEmpty) ? local.name : remote.name;
+    return (local ?? remote).copyWith(name: name, updatedAt: cacheBust, birthDate: local?.birthDate ?? remote.birthDate);
   }
 
   /// Merge [sourceIds] into [targetId]
@@ -81,7 +111,13 @@ class PersonMutations extends StoreMutations {
       target = await read(_peopleDb).get(targetId) ?? Person(id: targetId, name: '');
     }
 
-    await read(_peopleDb).applyMerge(target: target, sourceIds: sourceIds);
-    return (await read(_peopleDb).get(targetId)) ?? target;
+    try {
+      await read(_peopleDb).applyMerge(target: target, sourceIds: sourceIds);
+      return (await read(_peopleDb).get(targetId)) ?? target;
+    } catch (error) {
+      // Server merge already succeeded; sync will repair local people/faces.
+      dPrint(() => 'Failed to apply local people merge: $error');
+      return target;
+    }
   }
 }

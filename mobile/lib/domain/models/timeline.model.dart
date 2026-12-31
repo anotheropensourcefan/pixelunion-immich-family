@@ -1,6 +1,8 @@
-enum GroupAssetsBy { day, month, auto, none }
+enum GroupAssetsBy { day, month, auto, none, year }
 
-enum HeaderType { none, month, day, monthAndDay }
+enum TimelineShareOverlay { people, albumNames, hidden }
+
+enum HeaderType { none, month, day, monthAndDay, year }
 
 enum SortAssetsBy { taken, uploaded }
 

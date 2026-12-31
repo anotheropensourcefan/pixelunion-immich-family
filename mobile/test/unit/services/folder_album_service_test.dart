@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/services/folder_album.service.dart';
@@ -35,6 +37,7 @@ void main() {
     registerFallbackValue(<String, String>{});
     registerFallbackValue(<String>[]);
     registerFallbackValue(<LocalAsset>[]);
+    registerFallbackValue(Completer<void>());
   });
 
   setUp(() {
@@ -52,7 +55,12 @@ void main() {
     when(() => mocks.localAlbum.repo.getById(localAlbum.id)).thenAnswer((_) async => localAlbum);
     when(() => mocks.localAlbum.repo.getAssetsToHash(localAlbum.id)).thenAnswer((_) async => []);
     when(
-      () => syncLinkedAlbumService.ensureLinkedRemoteAlbum(localAlbum, owner, albumName: any(named: 'albumName')),
+      () => syncLinkedAlbumService.ensureLinkedRemoteAlbum(
+        localAlbum,
+        owner,
+        albumName: any(named: 'albumName'),
+        targetAlbumId: any(named: 'targetAlbumId'),
+      ),
     ).thenAnswer((_) async => remoteAlbum);
     when(() => remoteAlbumService.get(remoteAlbum.id)).thenAnswer((_) async => remoteAlbum);
   });
@@ -82,8 +90,70 @@ void main() {
     expect(result.album.id, remoteAlbum.id);
     expect(result.addedCount, 1);
     expect(result.localAssetCount, 1);
-    verify(() => syncLinkedAlbumService.ensureLinkedRemoteAlbum(localAlbum, owner, albumName: 'Vacances')).called(1);
+    verify(
+      () =>
+          syncLinkedAlbumService.ensureLinkedRemoteAlbum(localAlbum, owner, albumName: 'Vacances', targetAlbumId: null),
+    ).called(1);
     verifyNever(() => mocks.nativeApi.api.hashAssets(any(), allowNetworkAccess: any(named: 'allowNetworkAccess')));
+  });
+
+  test('uses the folder name by default when no target is chosen', () async {
+    when(() => mocks.localAlbum.repo.getAssetsWithRemoteIds(localAlbum.id, owner.id)).thenAnswer((_) async => []);
+
+    final result = await sut.createFromLocalFolder(localAlbum: localAlbum, owner: owner);
+
+    expect(result.album.id, remoteAlbum.id);
+    verify(
+      () =>
+          syncLinkedAlbumService.ensureLinkedRemoteAlbum(localAlbum, owner, albumName: 'Vacances', targetAlbumId: null),
+    ).called(1);
+  });
+
+  test('retarget moves folder photos and does not remove unrelated album assets', () async {
+    final linkedAlbum = LocalAlbumFactory.create(id: 'local-1', name: 'Christmas', linkedRemoteAlbumId: 'remote-old');
+    final nextAlbum = RemoteAlbumFactory.create(id: 'remote-new', name: 'Happy Christmas!', ownerId: owner.id);
+    final folderPhoto = LocalAssetFactory.create(id: 'local-asset-folder', remoteId: 'remote-asset-folder');
+    when(() => mocks.localAlbum.repo.getById(linkedAlbum.id)).thenAnswer((_) async => linkedAlbum);
+    when(() => mocks.localAlbum.repo.getAssetsToHash(linkedAlbum.id)).thenAnswer((_) async => []);
+    when(
+      () => syncLinkedAlbumService.ensureLinkedRemoteAlbum(
+        linkedAlbum,
+        owner,
+        albumName: any(named: 'albumName'),
+        targetAlbumId: any(named: 'targetAlbumId'),
+      ),
+    ).thenAnswer((_) async => nextAlbum);
+    when(
+      () => mocks.localAlbum.repo.getAssetsWithRemoteIds(linkedAlbum.id, owner.id),
+    ).thenAnswer((_) async => [folderPhoto]);
+    when(
+      () => remoteAlbumService.addAssets(albumId: nextAlbum.id, assetIds: ['remote-asset-folder']),
+    ).thenAnswer((_) async => (added: 1, failed: 0));
+    when(
+      () => remoteAlbumService.removeAssets(albumId: 'remote-old', assetIds: ['remote-asset-folder']),
+    ).thenAnswer((_) async => 1);
+    when(
+      () => remoteAlbumService.addAssetsToAlbum(
+        albumId: nextAlbum.id,
+        uploader: owner,
+        candidates: any(named: 'candidates'),
+        uploadCallbacks: any(named: 'uploadCallbacks'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer((_) async => 1);
+    when(() => remoteAlbumService.get(nextAlbum.id)).thenAnswer((_) async => nextAlbum);
+
+    final result = await sut.createFromLocalFolder(
+      localAlbum: linkedAlbum,
+      owner: owner,
+      albumName: nextAlbum.name,
+      targetAlbumId: nextAlbum.id,
+    );
+
+    expect(result.album.id, nextAlbum.id);
+    verify(() => remoteAlbumService.addAssets(albumId: nextAlbum.id, assetIds: ['remote-asset-folder'])).called(1);
+    verify(() => remoteAlbumService.removeAssets(albumId: 'remote-old', assetIds: ['remote-asset-folder'])).called(1);
+    verifyNever(() => remoteAlbumService.removeAssets(albumId: 'remote-old', assetIds: ['unrelated-asset']));
   });
 
   test('uploads local-only photos after hashing the selected folder', () async {
@@ -116,5 +186,48 @@ void main() {
     expect(result.addedCount, 1);
     verify(() => mocks.nativeApi.api.hashAssets(['local-asset-2'], allowNetworkAccess: true)).called(1);
     verify(() => mocks.localAsset.repo.updateHashes({'local-asset-2': 'abc'})).called(1);
+  });
+
+  test('throws when the job is cancelled after hashing', () async {
+    final token = Completer<void>()..complete();
+
+    await expectLater(
+      sut.createFromLocalFolder(localAlbum: localAlbum, owner: owner, cancelToken: token),
+      throwsA(isA<FolderAlbumCancelled>()),
+    );
+    verifyNever(
+      () => syncLinkedAlbumService.ensureLinkedRemoteAlbum(
+        any(),
+        any(),
+        albumName: any(named: 'albumName'),
+        targetAlbumId: any(named: 'targetAlbumId'),
+      ),
+    );
+  });
+
+  test('throws when the job is cancelled during upload', () async {
+    final token = Completer<void>();
+    final localOnly = LocalAssetFactory.create(id: 'local-asset-3');
+    when(
+      () => mocks.localAlbum.repo.getAssetsWithRemoteIds(localAlbum.id, owner.id),
+    ).thenAnswer((_) async => [localOnly]);
+    when(
+      () => remoteAlbumService.addAssetsToAlbum(
+        albumId: remoteAlbum.id,
+        uploader: owner,
+        candidates: any(named: 'candidates'),
+        uploadCallbacks: any(named: 'uploadCallbacks'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer((_) async {
+      token.complete();
+      return 0;
+    });
+
+    await expectLater(
+      sut.createFromLocalFolder(localAlbum: localAlbum, owner: owner, cancelToken: token),
+      throwsA(isA<FolderAlbumCancelled>()),
+    );
+    verifyNever(() => remoteAlbumService.get(remoteAlbum.id));
   });
 }

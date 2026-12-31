@@ -4,21 +4,27 @@ import 'dart:ui';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_mobile/services/pu_server_switch.service.dart';
 import 'package:immich_mobile/widgets/forms/login/login_form.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 @RoutePage()
-class LoginPage extends HookWidget {
-  const LoginPage({super.key});
+class LoginPage extends HookConsumerWidget {
+  const LoginPage({super.key, this.targetHost});
+
+  /// When set, login is for this PixelUnion host after a server switch.
+  final String? targetHost;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final appVersion = useState('0.0.0');
-    final manual = useState(false);
+    final switchLogin = targetHost != null && targetHost!.isNotEmpty;
+    final manual = useState(switchLogin);
 
     Future<void> getAppInfo() async {
       final PackageInfo packageInfo = await PackageInfo.fromPlatform();
@@ -27,36 +33,62 @@ class LoginPage extends HookWidget {
 
     useEffect(() {
       unawaited(getAppInfo());
+      if (switchLogin) {
+        ref.read(puServerSwitchServiceProvider).beginSwitchLogin();
+      }
       return null;
-    });
+    }, [targetHost]);
+
+    Future<void> cancelSwitchLogin() async {
+      await ref.read(puServerSwitchServiceProvider).cancelSwitchLogin();
+      if (!context.mounted) {
+        return;
+      }
+      unawaited(context.replaceRoute(const TabShellRoute()));
+    }
 
     final form = LoginForm(
       manual: manual.value,
       onShowManual: () => manual.value = true,
-      onExitManual: () => manual.value = false,
+      onExitManual: switchLogin ? () => unawaited(cancelSwitchLogin()) : () => manual.value = false,
+      targetHost: targetHost,
+      switchLogin: switchLogin,
+      onCancelSwitch: switchLogin ? () => unawaited(cancelSwitchLogin()) : null,
     );
 
-    if (!manual.value) {
-      return Scaffold(
-        body: _WelcomeLayout(appVersion: appVersion.value, child: form),
-      );
+    final page = !manual.value
+        ? Scaffold(
+            body: _WelcomeLayout(appVersion: appVersion.value, child: form),
+          )
+        : Scaffold(
+            body: form,
+            bottomNavigationBar: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16.0),
+                child: SizedBox(
+                  height: 50,
+                  child: _VersionAndLogs(
+                    appVersion: appVersion.value,
+                    versionColor: context.colorScheme.onSurfaceSecondary,
+                    linkColor: context.primaryColor,
+                  ),
+                ),
+              ),
+            ),
+          );
+
+    if (!switchLogin) {
+      return page;
     }
 
-    return Scaffold(
-      body: form,
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 16.0),
-          child: SizedBox(
-            height: 50,
-            child: _VersionAndLogs(
-              appVersion: appVersion.value,
-              versionColor: context.colorScheme.onSurfaceSecondary,
-              linkColor: context.primaryColor,
-            ),
-          ),
-        ),
-      ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          unawaited(cancelSwitchLogin());
+        }
+      },
+      child: page,
     );
   }
 }

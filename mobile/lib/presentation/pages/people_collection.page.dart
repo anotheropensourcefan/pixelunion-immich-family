@@ -8,9 +8,8 @@ import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/string_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
-import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
+import 'package:immich_mobile/presentation/widgets/people/person_circle_avatar.widget.dart';
 import 'package:immich_mobile/routing/router.dart';
-import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:immich_mobile/utils/people.utils.dart';
 import 'package:immich_mobile/widgets/common/search_field.dart';
 
@@ -97,12 +96,10 @@ class _PeopleCollectionPageState extends ConsumerState<PeopleCollectionPage> {
                           child: Material(
                             shape: const CircleBorder(side: BorderSide.none),
                             elevation: 3,
-                            child: CircleAvatar(
+                            child: PersonCircleAvatar(
                               key: ValueKey(person.id),
+                              person: person,
                               maxRadius: isTablet ? 100 / 2 : 96 / 2,
-                              backgroundImage: RemoteImageProvider(
-                                url: getFaceThumbnailUrl(person.id, updatedAt: person.updatedAt),
-                              ),
                             ),
                           ),
                         ),

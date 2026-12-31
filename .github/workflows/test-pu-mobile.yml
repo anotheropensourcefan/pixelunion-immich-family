@@ -47,4 +47,6 @@ jobs:
           mise x -- flutter test
           test/providers/pu/pu_auth_provider_test.dart
           test/services/pu_login.service_test.dart
+          test/services/pu_saved_servers.service_test.dart
           test/widgets/pu/pu_login_form_test.dart
+          test/widgets/pu/pu_switch_servers_test.dart

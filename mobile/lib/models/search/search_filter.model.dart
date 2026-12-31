@@ -7,25 +7,70 @@ import 'package:immich_mobile/utils/option.dart';
 
 part 'search_filter.model.freezed.dart';
 
+enum SearchMatchMode { include, exclude }
+
+enum SearchDisplayMode { off, include, exclude }
+
+@freezed
+abstract class SearchPersonSelection with _$SearchPersonSelection {
+  const factory SearchPersonSelection({
+    required Person person,
+    @Default(SearchMatchMode.include) SearchMatchMode mode,
+  }) = _SearchPersonSelection;
+}
+
+@freezed
+abstract class SearchAlbumSelection with _$SearchAlbumSelection {
+  const factory SearchAlbumSelection({
+    required RemoteAlbum album,
+    @Default(SearchMatchMode.include) SearchMatchMode mode,
+  }) = _SearchAlbumSelection;
+}
+
+@freezed
+abstract class SearchTagSelection with _$SearchTagSelection {
+  const factory SearchTagSelection({required Tag tag, @Default(SearchMatchMode.include) SearchMatchMode mode}) =
+      _SearchTagSelection;
+}
+
 @freezed
 abstract class SearchLocationFilter with _$SearchLocationFilter {
   const SearchLocationFilter._();
 
-  const factory SearchLocationFilter({String? country, String? state, String? city}) = _SearchLocationFilter;
+  const factory SearchLocationFilter({
+    String? country,
+    String? state,
+    String? city,
+    @Default(SearchMatchMode.include) SearchMatchMode mode,
+  }) = _SearchLocationFilter;
+
+  bool get isSet => country != null || state != null || city != null;
 }
 
 @freezed
 abstract class SearchCameraFilter with _$SearchCameraFilter {
   const SearchCameraFilter._();
 
-  const factory SearchCameraFilter({String? make, String? model}) = _SearchCameraFilter;
+  const factory SearchCameraFilter({
+    String? make,
+    String? model,
+    @Default(SearchMatchMode.include) SearchMatchMode mode,
+  }) = _SearchCameraFilter;
+
+  bool get isSet => make != null || model != null;
 }
 
 @freezed
 abstract class SearchDateFilter with _$SearchDateFilter {
   const SearchDateFilter._();
 
-  const factory SearchDateFilter({DateTime? takenBefore, DateTime? takenAfter}) = _SearchDateFilter;
+  const factory SearchDateFilter({
+    DateTime? takenBefore,
+    DateTime? takenAfter,
+    @Default(SearchMatchMode.include) SearchMatchMode mode,
+  }) = _SearchDateFilter;
+
+  bool get isSet => takenBefore != null || takenAfter != null;
 }
 
 @freezed
@@ -34,13 +79,30 @@ abstract class SearchRatingFilter with _$SearchRatingFilter {
 
   /// [rating]: none = no filter; some(null) = filter for unrated; some(1-5) = filter for that rating
   // TODO(agg23): Switch to enum
-  const factory SearchRatingFilter({@Default(Option.none()) Option<int?> rating}) = _SearchRatingFilter;
+  const factory SearchRatingFilter({
+    @Default(Option.none()) Option<int?> rating,
+    @Default(SearchMatchMode.include) SearchMatchMode mode,
+  }) = _SearchRatingFilter;
 }
 
 @freezed
 abstract class SearchDisplayFilters with _$SearchDisplayFilters {
-  const factory SearchDisplayFilters({required bool isNotInAlbum, required bool isArchive, required bool isFavorite}) =
-      _SearchDisplayFilters;
+  const SearchDisplayFilters._();
+
+  const factory SearchDisplayFilters({
+    @Default(SearchDisplayMode.off) SearchDisplayMode notInAlbum,
+    @Default(SearchDisplayMode.off) SearchDisplayMode archive,
+    @Default(SearchDisplayMode.off) SearchDisplayMode favorite,
+  }) = _SearchDisplayFilters;
+
+  bool get isNotInAlbum => notInAlbum == SearchDisplayMode.include;
+
+  bool get isArchive => archive == SearchDisplayMode.include;
+
+  bool get isFavorite => favorite == SearchDisplayMode.include;
+
+  bool get isEmpty =>
+      notInAlbum == SearchDisplayMode.off && archive == SearchDisplayMode.off && favorite == SearchDisplayMode.off;
 }
 
 @freezed
@@ -54,16 +116,42 @@ abstract class SearchFilter with _$SearchFilter {
     String? ocr,
     String? language,
     String? assetId,
-    Set<Tag>? tags,
-    required Set<Person> people,
-    @Default(<RemoteAlbum>{}) Set<RemoteAlbum> albums,
+    @Default(SearchMatchMode.include) SearchMatchMode filenameMode,
+    @Default(SearchMatchMode.include) SearchMatchMode descriptionMode,
+    Set<SearchTagSelection>? tags,
+    required Set<SearchPersonSelection> people,
+    @Default(<SearchAlbumSelection>{}) Set<SearchAlbumSelection> albums,
     required SearchLocationFilter location,
     required SearchCameraFilter camera,
     required SearchDateFilter date,
     required SearchRatingFilter rating,
     required SearchDisplayFilters display,
     required AssetType mediaType,
+    @Default(SearchMatchMode.include) SearchMatchMode mediaTypeMode,
+    @Default(false) bool onlyThisPerson,
+    @Default(false) bool noPeople,
+    @Default(false) bool sharedWithMe,
+    String? sharedWithUserId,
+    String? sharedWithUserName,
+    AlbumUserRole? iAmRole,
+    @Default(<String>[]) List<String> resolvedAccessAlbumIds,
   }) = _SearchFilter;
+
+  bool get hasAlbumAccessFilter => sharedWithMe || sharedWithUserId != null || iAmRole != null;
+
+  bool get isAlbumAccessOnly {
+    if (!hasAlbumAccessFilter) {
+      return false;
+    }
+
+    return copyWith(
+      sharedWithMe: false,
+      sharedWithUserId: null,
+      sharedWithUserName: null,
+      iAmRole: null,
+      resolvedAccessAlbumIds: const <String>[],
+    ).isEmpty;
+  }
 
   bool get isEmpty {
     return (context == null || (context != null && context!.isEmpty)) &&
@@ -74,17 +162,64 @@ abstract class SearchFilter with _$SearchFilter {
         (tags?.isEmpty ?? true) &&
         people.isEmpty &&
         albums.isEmpty &&
-        location.country == null &&
-        location.state == null &&
-        location.city == null &&
-        camera.make == null &&
-        camera.model == null &&
-        date.takenBefore == null &&
-        date.takenAfter == null &&
-        display.isNotInAlbum == false &&
-        display.isArchive == false &&
-        display.isFavorite == false &&
+        !location.isSet &&
+        !camera.isSet &&
+        !date.isSet &&
+        display.isEmpty &&
         rating.rating.isNone &&
-        mediaType == AssetType.other;
+        mediaType == AssetType.other &&
+        !onlyThisPerson &&
+        !noPeople &&
+        !hasAlbumAccessFilter;
   }
+
+  /// True when Search must send a structured `filter` so exclude / only-this / no-people can apply.
+  bool get requiresStructuredFilter {
+    if (onlyThisPerson || noPeople || hasAlbumAccessFilter || resolvedAccessAlbumIds.isNotEmpty) {
+      return true;
+    }
+    if (filenameMode == SearchMatchMode.exclude && filename != null && filename!.isNotEmpty) {
+      return true;
+    }
+    if (descriptionMode == SearchMatchMode.exclude && description != null && description!.isNotEmpty) {
+      return true;
+    }
+    if (people.any((selection) => selection.mode == SearchMatchMode.exclude)) {
+      return true;
+    }
+    if (albums.any((selection) => selection.mode == SearchMatchMode.exclude)) {
+      return true;
+    }
+    if (tags?.any((selection) => selection.mode == SearchMatchMode.exclude) ?? false) {
+      return true;
+    }
+    if (location.isSet && location.mode == SearchMatchMode.exclude) {
+      return true;
+    }
+    if (camera.isSet && camera.mode == SearchMatchMode.exclude) {
+      return true;
+    }
+    if (date.isSet && date.mode == SearchMatchMode.exclude) {
+      return true;
+    }
+    if (rating.rating.isSome && rating.mode == SearchMatchMode.exclude) {
+      return true;
+    }
+    if (mediaType != AssetType.other && mediaTypeMode == SearchMatchMode.exclude) {
+      return true;
+    }
+    return display.notInAlbum == SearchDisplayMode.exclude ||
+        display.archive == SearchDisplayMode.exclude ||
+        display.favorite == SearchDisplayMode.exclude;
+  }
+}
+
+SearchMatchMode? nextSearchMatchMode({required SearchMatchMode? current, required SearchMatchMode pickerMode}) {
+  if (current == null) {
+    return pickerMode;
+  }
+  if (current == pickerMode) {
+    return null;
+  }
+  return pickerMode;
 }

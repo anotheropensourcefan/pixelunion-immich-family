@@ -15,9 +15,13 @@ import 'package:immich_mobile/providers/locale_provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_mobile/services/pu_saved_servers.service.dart';
+import 'package:immich_mobile/services/pu_server_switch.service.dart';
 import 'package:immich_mobile/utils/bytes_units.dart';
+import 'package:immich_mobile/utils/provider_utils.dart';
 import 'package:immich_mobile/widgets/common/app_bar_dialog/app_bar_profile_info.dart';
 import 'package:immich_mobile/widgets/common/app_bar_dialog/app_bar_server_info.dart';
+import 'package:immich_mobile/widgets/common/app_bar_dialog/app_bar_switch_servers.dart';
 import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:immich_mobile/widgets/common/immich_logo.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -35,11 +39,17 @@ class ImmichAppBarDialog extends HookConsumerWidget {
     final horizontalPadding = isHorizontal ? 100.0 : 20.0;
     final user = ref.watch(currentUserProvider);
     final isLoggingOut = useState(false);
+    final switchingHost = useState<String?>(null);
     final isReadonlyModeEnabled = ref.watch(readonlyModeProvider);
+    final otherServers = useState(PuSavedServersService.otherServers());
 
     useEffect(() {
       unawaited(ref.read(backupServerProvider.notifier).updateDiskInfo());
       unawaited(ref.read(currentUserProvider.notifier).refresh());
+      unawaited(() async {
+        await PuSavedServersService.recordCurrentSession();
+        otherServers.value = PuSavedServersService.otherServers();
+      }());
       return null;
     }, []);
 
@@ -137,7 +147,7 @@ class ImmichAppBarDialog extends HookConsumerWidget {
                       return;
                     }
 
-                    unawaited(context.replaceRoute(const LoginRoute()));
+                    unawaited(context.replaceRoute(LoginRoute()));
                   },
                 );
               },
@@ -157,6 +167,30 @@ class ImmichAppBarDialog extends HookConsumerWidget {
           await launchUrl(url, mode: LaunchMode.externalApplication);
         }
       });
+    }
+
+    Future<void> switchToServer(PuSavedServer server) async {
+      if (switchingHost.value != null || isLoggingOut.value) {
+        return;
+      }
+
+      switchingHost.value = server.host;
+      try {
+        final result = await ref.read(puServerSwitchServiceProvider).switchTo(server);
+        if (!context.mounted) {
+          return;
+        }
+
+        if (result == PuServerSwitchResult.switched) {
+          invalidateAllApiRepositoryProviders(ref);
+          unawaited(context.replaceRoute(SplashScreenRoute()));
+          return;
+        }
+
+        unawaited(context.replaceRoute(LoginRoute(targetHost: server.loginHost)));
+      } finally {
+        switchingHost.value = null;
+      }
     }
 
     Widget buildStorageInformation() {
@@ -300,6 +334,11 @@ class ImmichAppBarDialog extends HookConsumerWidget {
                 buildFreeUpSpaceButton(),
                 buildSettingButton(),
                 buildBillingButton(),
+                AppBarSwitchServers(
+                  servers: otherServers.value,
+                  switchingHost: switchingHost.value,
+                  onSwitch: (server) => unawaited(switchToServer(server)),
+                ),
                 buildSignOutButton(),
                 buildFooter(),
               ],

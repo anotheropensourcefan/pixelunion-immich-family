@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
+import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
@@ -37,12 +38,12 @@ class _TagDetailsState extends ConsumerState<TagDetails> {
       ..clear()
       ..setFilter(
         .new(
-          tags: {tag},
+          tags: {SearchTagSelection(tag: tag)},
           people: {},
           location: const .new(),
           camera: const .new(),
           date: const .new(),
-          display: const .new(isNotInAlbum: false, isArchive: false, isFavorite: false),
+          display: const .new(),
           rating: const .new(),
           mediaType: .other,
         ),

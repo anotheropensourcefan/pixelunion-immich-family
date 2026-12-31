@@ -10,11 +10,10 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/string_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/pages/common/large_leading_tile.dart';
-import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
+import 'package:immich_mobile/presentation/widgets/people/person_circle_avatar.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
-import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:immich_mobile/widgets/common/search_field.dart';
 
@@ -93,17 +92,22 @@ class _PersonMergePageState extends ConsumerState<PersonMergePage> {
 
     setState(() => _merging = true);
     try {
-      final merged = await ref
-          .read(Store.people)
-          .merge(targetId: _target.id, sourceIds: _selected.map((person) => person.id).toList());
+      final Person merged;
+      try {
+        merged = await ref
+            .read(Store.people)
+            .merge(targetId: _target.id, sourceIds: _selected.map((person) => person.id).toList());
+      } catch (error, stack) {
+        handleError(error, stack: stack, description: 'Failed to merge people');
+        return;
+      }
+
       unawaited(ref.read(syncStreamServiceProvider).sync());
       if (!mounted) {
         return;
       }
       ref.read(toastServiceProvider).success(context.t.merged_people_count(count: _selected.length));
       await context.maybePop(merged);
-    } catch (error, stack) {
-      handleError(error, stack: stack, description: 'Failed to merge people');
     } finally {
       if (mounted) {
         setState(() => _merging = false);
@@ -222,10 +226,7 @@ class _FaceAvatar extends StatelessWidget {
     final avatar = Material(
       shape: const CircleBorder(),
       elevation: 3,
-      child: CircleAvatar(
-        maxRadius: size / 2,
-        backgroundImage: RemoteImageProvider(url: getFaceThumbnailUrl(person.id, updatedAt: person.updatedAt)),
-      ),
+      child: PersonCircleAvatar(person: person, maxRadius: size / 2),
     );
 
     if (onTap == null) {

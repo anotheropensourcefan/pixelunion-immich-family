@@ -1,5 +1,6 @@
 import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_review.dart';
 
 FilenameDateScanResult scanFilenameDates(List<FilenameDateAsset> assets, List<FilenameDatePattern> patterns) {
   final grouped = {for (final pattern in patterns) pattern.id: <FilenameDateCandidate>[]};
@@ -14,7 +15,11 @@ FilenameDateScanResult scanFilenameDates(List<FilenameDateAsset> assets, List<Fi
 
     for (final match in matches) {
       grouped[match.pattern.id]!.add(
-        FilenameDateCandidate(asset: asset, match: match, proposedAt: proposeFilenameDateTime(match, asset.createdAt)),
+        FilenameDateCandidate(
+          asset: asset,
+          match: match,
+          proposedAt: proposeFilenameDateTime(match, filenameDateClockSource(asset)),
+        ),
       );
     }
   }

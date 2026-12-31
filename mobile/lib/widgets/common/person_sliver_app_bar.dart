@@ -9,12 +9,11 @@ import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
-import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
+import 'package:immich_mobile/presentation/widgets/people/person_circle_avatar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/sliver_app_bar/item_count_text.widget.dart';
 import 'package:immich_mobile/presentation/widgets/sliver_app_bar/random_asset_background_image.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
-import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:immich_mobile/utils/people.utils.dart';
 
 class PersonSliverAppBar extends ConsumerStatefulWidget {
@@ -230,12 +229,7 @@ class _ExpandedBackgroundState extends ConsumerState<_ExpandedBackground> with S
                   child: Material(
                     shape: const CircleBorder(side: BorderSide(color: Colors.grey, width: 1.0)),
                     elevation: 3,
-                    child: CircleAvatar(
-                      maxRadius: 84 / 2,
-                      backgroundImage: RemoteImageProvider(
-                        url: getFaceThumbnailUrl(widget.person.id, updatedAt: widget.person.updatedAt),
-                      ),
-                    ),
+                    child: PersonCircleAvatar(person: widget.person, maxRadius: 84 / 2),
                   ),
                 ),
                 const SizedBox(width: 8),

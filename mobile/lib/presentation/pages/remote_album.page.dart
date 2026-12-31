@@ -7,21 +7,29 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/server_capability.model.dart';
+import 'package:immich_mobile/domain/models/user.model.dart';
+import 'package:immich_mobile/domain/services/remote_album.service.dart';
+import 'package:immich_mobile/domain/utils/subalbum_name.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/album/album_share.dart';
+import 'package:immich_mobile/presentation/widgets/album/auto_album_banner.widget.dart';
 import 'package:immich_mobile/presentation/widgets/album/pending_uploads_banner.widget.dart';
+import 'package:immich_mobile/presentation/widgets/album/subalbum_children.widget.dart';
+import 'package:immich_mobile/presentation/widgets/album/subalbum_name_modal.widget.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/remote_album_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/remote_album/album_option.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
-import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
 import 'package:immich_mobile/widgets/common/remote_album_sliver_app_bar.dart';
+import 'package:sliver_tools/sliver_tools.dart';
 
 @RoutePage()
 class RemoteAlbumPage extends ConsumerStatefulWidget {
@@ -39,6 +47,14 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
   void initState() {
     super.initState();
     _album = widget.album;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      if (ref.read(autoAlbumProvider).containsKey(_album.id)) {
+        unawaited(ref.read(autoAlbumProvider.notifier).syncAlbum(_album.id));
+      }
+    });
   }
 
   Future<void> addAssets(BuildContext context) async {
@@ -70,36 +86,8 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
     }
   }
 
-  Future<void> addUsers(BuildContext context) async {
-    final newUsers = await context.pushRoute<List<String>>(UserSelectionRoute(album: _album));
-
-    if (newUsers == null || newUsers.isEmpty) {
-      return;
-    }
-
-    try {
-      if (!context.mounted) {
-        return;
-      }
-
-      await ref.read(remoteAlbumProvider.notifier).addUsers(_album.id, newUsers);
-      invalidateAlbumAccess(ref, _album.id);
-      if (!context.mounted) {
-        return;
-      }
-
-      ImmichToast.show(
-        context: context,
-        msg: context.t.users_added_to_album_count(count: newUsers.length),
-        toastType: ToastType.success,
-      );
-    } catch (e) {
-      if (!context.mounted) {
-        return;
-      }
-
-      ImmichToast.show(context: context, msg: "Failed to add users to album: $e", toastType: ToastType.error);
-    }
+  Future<void> addUsers(BuildContext context) {
+    return inviteUsersToAlbum(context, ref, _album);
   }
 
   Future<void> toggleAlbumOrder() async {
@@ -117,7 +105,9 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(context.t.album_delete_confirmation(album: _album.name)),
+              Text(
+                context.t.album_delete_confirmation(album: ref.read(companionAlbumIndexProvider).displayName(_album)),
+              ),
               const SizedBox(height: 8),
               Text(context.t.album_delete_confirmation_description),
             ],
@@ -185,6 +175,32 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
     unawaited(context.pushRoute(ActivitiesRoute(album: _album)));
   }
 
+  Future<void> createSubalbum(BuildContext context) async {
+    final leaf = await showDialog<String?>(context: context, builder: (context) => const SubalbumNameModal());
+    if (leaf == null || leaf.isEmpty || !context.mounted) {
+      return;
+    }
+
+    try {
+      final created = await ref
+          .read(remoteAlbumProvider.notifier)
+          .createAlbumWithAssets(title: SubalbumName.join(_album.name, leaf));
+      if (!context.mounted) {
+        return;
+      }
+
+      if (created != null) {
+        ImmichToast.show(context: context, msg: context.t.subalbum_created, toastType: ToastType.success);
+      }
+    } catch (e) {
+      if (!context.mounted) {
+        return;
+      }
+
+      ImmichToast.show(context: context, msg: context.t.errors.unable_to_save_album, toastType: ToastType.error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
@@ -203,7 +219,13 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
         currentRemoteAlbumScopedProvider.overrideWithValue(_album),
       ],
       child: Timeline(
-        topSliverWidget: PendingUploadsBanner(albumId: _album.id),
+        topSliverWidget: MultiSliver(
+          children: [
+            PendingUploadsBanner(albumId: _album.id),
+            SliverToBoxAdapter(child: AutoAlbumBanner(album: _album)),
+            SubalbumChildrenSliver(parent: _album),
+          ],
+        ),
         appBar: FutureBuilder<bool>(
           future: ref
               .watch(remoteAlbumServiceProvider)
@@ -219,6 +241,7 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
                 onDeleteAlbum: () => deleteAlbum(context),
                 onAddUsers: () => addUsers(context),
                 onAddPhotos: isOwner || isEditor ? () => addAssets(context) : null,
+                onCreateSubalbum: user != null ? () => createSubalbum(context) : null,
                 onToggleAlbumOrder: () => toggleAlbumOrder(),
                 onEditAlbum: canEdit ? () => showEditTitleAndDescription(context) : null,
                 onCreateSharedLink: () => unawaited(context.pushRoute(SharedLinkEditRoute(albumId: _album.id))),
@@ -255,11 +278,19 @@ class _EditAlbumDialogState extends ConsumerState<_EditAlbumDialog> {
   late final TextEditingController titleController;
   late final TextEditingController descriptionController;
   final formKey = GlobalKey<FormState>();
+  late final bool _editLeafOnly;
 
   @override
   void initState() {
     super.initState();
-    titleController = TextEditingController(text: widget.album.name);
+    final albums = ref.read(remoteAlbumProvider).albums;
+    final companionIndex = ref.read(companionAlbumIndexProvider);
+    _editLeafOnly = SubalbumName.isNested(widget.album, albums);
+    titleController = TextEditingController(
+      text: _editLeafOnly
+          ? SubalbumName.leafName(companionIndex.displayName(widget.album))
+          : companionIndex.displayName(widget.album),
+    );
     descriptionController = TextEditingController(
       text: widget.album.description.isEmpty ? '' : widget.album.description,
     );
@@ -278,14 +309,37 @@ class _EditAlbumDialogState extends ConsumerState<_EditAlbumDialog> {
     }
 
     try {
-      final newTitle = titleController.text.trim();
+      final typedTitle = titleController.text.trim();
       final newDescription = descriptionController.text.trim();
+      final companionIndex = ref.read(companionAlbumIndexProvider);
+      final naming = companionIndex.naming;
+      final isCompanion = companionIndex.isCompanion(widget.album.id);
+      final parentPath = SubalbumName.parentPath(widget.album.name);
+      final String newTitle;
+      if (_editLeafOnly && parentPath != null) {
+        newTitle = SubalbumName.join(parentPath, typedTitle);
+      } else if (isCompanion) {
+        newTitle = naming.companionServerNameFromTyped(typedTitle);
+      } else {
+        newTitle = naming.parentServerNameFromTyped(typedTitle);
+      }
+      final oldTitle = widget.album.name;
 
       await ref
           .read(remoteAlbumProvider.notifier)
           .updateAlbum(widget.album.id, name: newTitle, description: newDescription);
+
+      var childrenFailed = false;
+      if (oldTitle != newTitle) {
+        childrenFailed = await _renameDescendants(oldTitle: oldTitle, newTitle: newTitle);
+      }
+
       if (!mounted) {
         return;
+      }
+
+      if (childrenFailed) {
+        ImmichToast.show(context: context, msg: context.t.subalbum_rename_children_failed, toastType: ToastType.error);
       }
 
       Navigator.of(
@@ -298,6 +352,51 @@ class _EditAlbumDialogState extends ConsumerState<_EditAlbumDialog> {
 
       ImmichToast.show(context: context, msg: context.t.errors.unable_to_update_album_info, toastType: ToastType.error);
     }
+  }
+
+  Future<bool> _renameDescendants({required String oldTitle, required String newTitle}) async {
+    final albums = [...ref.read(remoteAlbumProvider).albums];
+    final descendants = SubalbumName.descendants(oldTitle, albums);
+    final user = ref.read(currentUserProvider);
+    final editorCanUpdate = ref.read(serverInfoProvider).serverVersion.supports(.albumEditorUpdate);
+    final notifier = ref.read(remoteAlbumProvider.notifier);
+    final service = ref.read(remoteAlbumServiceProvider);
+    var failed = false;
+
+    for (final child in descendants) {
+      if (user == null || !await _canUpdateAlbum(child, user, editorCanUpdate, service)) {
+        continue;
+      }
+
+      try {
+        await notifier.updateAlbum(
+          child.id,
+          name: SubalbumName.rewrittenDescendantName(
+            descendantName: child.name,
+            oldParent: oldTitle,
+            newParent: newTitle,
+          ),
+        );
+      } catch (_) {
+        failed = true;
+      }
+    }
+
+    return failed;
+  }
+
+  Future<bool> _canUpdateAlbum(
+    RemoteAlbum album,
+    UserDto user,
+    bool editorCanUpdate,
+    RemoteAlbumService service,
+  ) async {
+    if (album.ownerId == user.id) {
+      return true;
+    }
+
+    final role = await service.getUserRole(album.id, user.id);
+    return role == AlbumUserRole.editor && editorCanUpdate;
   }
 
   @override
@@ -342,6 +441,9 @@ class _EditAlbumDialogState extends ConsumerState<_EditAlbumDialog> {
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
                       return context.t.name_required;
+                    }
+                    if (_editLeafOnly && !SubalbumName.isValidLeaf(value)) {
+                      return context.t.subalbum_name_contains_separator;
                     }
 
                     return null;
@@ -390,6 +492,7 @@ class _AlbumKebabMenu extends ConsumerWidget {
   final VoidCallback? onDeleteAlbum;
   final VoidCallback? onAddUsers;
   final VoidCallback? onAddPhotos;
+  final VoidCallback? onCreateSubalbum;
   final VoidCallback? onToggleAlbumOrder;
   final VoidCallback? onEditAlbum;
   final VoidCallback? onCreateSharedLink;
@@ -400,6 +503,7 @@ class _AlbumKebabMenu extends ConsumerWidget {
     this.onDeleteAlbum,
     this.onAddUsers,
     this.onAddPhotos,
+    this.onCreateSubalbum,
     this.onToggleAlbumOrder,
     this.onEditAlbum,
     this.onCreateSharedLink,
@@ -441,6 +545,7 @@ class _AlbumKebabMenu extends ConsumerWidget {
       onDeleteAlbum: isOwner ? onDeleteAlbum : null,
       onAddUsers: isOwner ? onAddUsers : null,
       onAddPhotos: onAddPhotos,
+      onCreateSubalbum: onCreateSubalbum,
       onToggleAlbumOrder: isOwner ? onToggleAlbumOrder : null,
       onEditAlbum: onEditAlbum,
       onCreateSharedLink: isOwner ? onCreateSharedLink : null,

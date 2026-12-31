@@ -8,6 +8,7 @@ import 'package:immich_mobile/providers/app_settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/widgets/settings/asset_list_settings/asset_list_group_settings.dart';
 import 'package:immich_mobile/widgets/settings/asset_list_settings/asset_list_layout_settings.dart';
+import 'package:immich_mobile/widgets/settings/asset_list_settings/asset_list_share_overlay_settings.dart';
 import 'package:immich_ui/immich_ui.dart';
 
 class AssetListSettings extends HookConsumerWidget {
@@ -28,6 +29,7 @@ class AssetListSettings extends HookConsumerWidget {
           ref.invalidate(settingsProvider);
         },
       ),
+      const ShareOverlaySettings(),
       SettingsSwitchListTile(
         valueNotifier: smoothScrubbing,
         title: context.t.theme_setting_asset_list_smooth_scrubbing_title,

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/server/person.dart';
 import 'package:immich_mobile/data/store.dart';
+import 'package:immich_mobile/data/store/person.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:mocktail/mocktail.dart';
@@ -105,6 +106,17 @@ void main() {
     expect(emissions, 1);
   });
 
+  test('visibleNamed returns named people and skips hidden or unnamed people', () async {
+    final user = await ctx.newUser();
+    final named = await ctx.newPerson(ownerId: user.id, name: 'Marie');
+    await ctx.newPerson(ownerId: user.id, name: '');
+    await ctx.newPerson(ownerId: user.id, name: 'Hidden', isHidden: true);
+
+    final people = await container.read(Store.people).visibleNamed();
+
+    expect(people.map((person) => person.id), [named.id]);
+  });
+
   test('updateName pushes to the server, then saves locally', () async {
     final user = await ctx.newUser();
     final person = await ctx.newPerson(ownerId: user.id, name: 'Old');
@@ -155,8 +167,10 @@ void main() {
     final updated = await container.read(Store.people).updateFeatureFace(person.id, asset.id);
 
     verify(() => api.update(person.id, featureFaceAssetId: asset.id)).called(1);
-    expect(updated.updatedAt, updatedAt);
-    expect((await byId(person.id))?.updatedAt, updatedAt);
+    expect(updated.updatedAt, isNot(updatedAt));
+    expect(updated.updatedAt!.isAfter(updatedAt), isTrue);
+    expect((await byId(person.id))?.updatedAt, updated.updatedAt);
+    expect(container.read(personFeaturedPreviewProvider)[person.id], asset.id);
 
     final row = await ctx.db.managers.personEntity.filter((p) => p.id.equals(person.id)).getSingle();
     expect(row.faceAssetId, asset.id);
@@ -171,6 +185,20 @@ void main() {
 
     final row = await ctx.db.managers.personEntity.filter((p) => p.id.equals(person.id)).getSingle();
     expect(row.faceAssetId, isNull);
+    expect(container.read(personFeaturedPreviewProvider)[person.id], isNull);
+  });
+
+  test('peopleOnAsset returns named and unnamed people on the photo', () async {
+    final user = await ctx.newUser();
+    final asset = await ctx.newRemoteAsset(ownerId: user.id);
+    final named = await ctx.newPerson(ownerId: user.id, name: 'Alice');
+    final unnamed = await ctx.newPerson(ownerId: user.id, name: '');
+    await ctx.newFace(assetId: asset.id, personId: named.id);
+    await ctx.newFace(assetId: asset.id, personId: unnamed.id);
+
+    final people = await container.read(Store.people).peopleOnAsset(asset.id);
+
+    expect(people.map((person) => person.id), containsAll([named.id, unnamed.id]));
   });
 
   test('merge pushes to the server, then reassigns faces and deletes source people', () async {
@@ -194,6 +222,23 @@ void main() {
     final faces = await ctx.db.select(ctx.db.assetFaceEntity).get();
     expect(faces, hasLength(1));
     expect(faces.single.personId, target.id);
+  });
+
+  test('merge still updates the local DB when refreshing the target person fails', () async {
+    final user = await ctx.newUser();
+    final target = await ctx.newPerson(ownerId: user.id, name: 'Target');
+    final source = await ctx.newPerson(ownerId: user.id, name: 'Source');
+    final asset = await ctx.newRemoteAsset(ownerId: user.id);
+    await ctx.newFace(assetId: asset.id, personId: source.id);
+
+    when(() => api.merge(any())).thenAnswer((_) async => 2);
+    when(() => api.get(target.id)).thenThrow(Exception('refresh failed'));
+
+    final merged = await container.read(Store.people).merge(targetId: target.id, sourceIds: [source.id]);
+
+    expect(merged.id, target.id);
+    expect(await byId(source.id), isNull);
+    expect((await byId(target.id))?.name, 'Target');
   });
 
   test('merge leaves the DB untouched when the server rejects', () async {

@@ -5,12 +5,13 @@ import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/providers/search/search_filter.provider.dart';
 import 'package:immich_mobile/widgets/search/search_filter/common/dropdown.dart';
+import 'package:immich_mobile/widgets/search/search_filter/match_mode_toggle.dart';
 import 'package:openapi/api.dart';
 
 class LocationPicker extends HookConsumerWidget {
   const LocationPicker({super.key, required this.onSelected, this.filter});
 
-  final Function(Map<String, String?>) onSelected;
+  final Function(SearchLocationFilter) onSelected;
   final SearchLocationFilter? filter;
 
   @override
@@ -22,6 +23,18 @@ class LocationPicker extends HookConsumerWidget {
     final selectedCountry = useState<String?>(filter?.country);
     final selectedState = useState<String?>(filter?.state);
     final selectedCity = useState<String?>(filter?.city);
+    final pickerMode = useState(filter?.mode ?? SearchMatchMode.include);
+
+    void emit() {
+      onSelected(
+        SearchLocationFilter(
+          country: selectedCountry.value,
+          state: selectedState.value,
+          city: selectedCity.value,
+          mode: pickerMode.value,
+        ),
+      );
+    }
 
     final countries = ref.watch(
       getSearchSuggestionsProvider(
@@ -55,6 +68,14 @@ class LocationPicker extends HookConsumerWidget {
 
     return Column(
       children: [
+        MatchModeToggle(
+          mode: pickerMode.value,
+          onChanged: (mode) {
+            pickerMode.value = mode;
+            emit();
+          },
+        ),
+        const SizedBox(height: 16),
         SearchDropdown(
           dropdownMenuEntries: switch (countries) {
             AsyncError() => [],
@@ -68,9 +89,11 @@ class LocationPicker extends HookConsumerWidget {
               return;
             }
             selectedCountry.value = value.toString();
+            selectedState.value = null;
+            selectedCity.value = null;
             stateTextController.value = TextEditingValue.empty;
             cityTextController.value = TextEditingValue.empty;
-            onSelected({'country': selectedCountry.value, 'state': null, 'city': null});
+            emit();
           },
         ),
         const SizedBox(height: 16),
@@ -87,8 +110,9 @@ class LocationPicker extends HookConsumerWidget {
               return;
             }
             selectedState.value = value.toString();
+            selectedCity.value = null;
             cityTextController.value = TextEditingValue.empty;
-            onSelected({'country': selectedCountry.value, 'state': selectedState.value, 'city': null});
+            emit();
           },
         ),
         const SizedBox(height: 16),
@@ -102,7 +126,7 @@ class LocationPicker extends HookConsumerWidget {
           controller: cityTextController,
           onSelected: (value) {
             selectedCity.value = value.toString();
-            onSelected({'country': selectedCountry.value, 'state': selectedState.value, 'city': selectedCity.value});
+            emit();
           },
         ),
       ],

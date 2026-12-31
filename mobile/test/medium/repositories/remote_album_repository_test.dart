@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
+import 'package:immich_mobile/domain/models/asset_share_overlay.dart';
 import 'package:immich_mobile/infrastructure/repositories/remote_album.repository.dart';
 
 import '../repository_context.dart';
@@ -353,6 +354,104 @@ void main() {
       expect(membersByAlbumId[album1.id], hasLength(1));
       expect(membersByAlbumId[album2.id], hasLength(2));
       expect(membersByAlbumId[album2.id]!.any((member) => member.user.id == other.id), isTrue);
+    });
+  });
+
+  group('asset share overlay data', () {
+    test('loads shared album people from containing albums and remoteAlbumUser', () async {
+      final owner = await ctx.newUser();
+      final editor = await ctx.newUser();
+      final album = await ctx.newRemoteAlbum(ownerId: owner.id, name: 'Family');
+      await ctx.newRemoteAlbumUser(albumId: album.id, userId: editor.id, role: AlbumUserRole.editor);
+      final asset = await ctx.newRemoteAsset(ownerId: owner.id);
+      await ctx.newRemoteAlbumAsset(albumId: album.id, assetId: asset.id);
+
+      final albums = await sut.getAlbumsContainingAsset(asset.id);
+      final membersByAlbumId = await sut.getAlbumMembersByAlbumId(albumIds: [for (final item in albums) item.id]);
+      final overlay = buildAssetShareOverlay(albums: albums, membersByAlbumId: membersByAlbumId);
+
+      expect(overlay.albumNames, ['Family']);
+      expect(overlay.people.map((user) => user.id), containsAll([owner.id, editor.id]));
+    });
+  });
+
+  group('search access filters', () {
+    test('resolves Shared with and I am album ids from remoteAlbumUser', () async {
+      final me = await ctx.newUser();
+      final papa = await ctx.newUser();
+      final owned = await ctx.newRemoteAlbum(ownerId: me.id, name: 'Owned');
+      await ctx.newRemoteAlbumUser(albumId: owned.id, userId: papa.id, role: AlbumUserRole.editor);
+      final shared = await ctx.newRemoteAlbum(ownerId: papa.id, name: 'Shared');
+      await ctx.newRemoteAlbumUser(albumId: shared.id, userId: me.id, role: AlbumUserRole.viewer);
+
+      expect(await sut.getAlbumIdsForSearchAccess(currentUserId: me.id, sharedWithMe: true), [shared.id]);
+      expect(
+        await sut.getAlbumIdsForSearchAccess(currentUserId: me.id, sharedWithUserId: papa.id),
+        unorderedEquals([owned.id, shared.id]),
+      );
+      expect(await sut.getAlbumIdsForSearchAccess(currentUserId: me.id, iAmRole: AlbumUserRole.owner), [owned.id]);
+      expect(await sut.getAlbumIdsForSearchAccess(currentUserId: me.id, iAmRole: AlbumUserRole.viewer), [shared.id]);
+      expect(
+        await sut.getAlbumIdsForSearchAccess(
+          currentUserId: me.id,
+          sharedWithUserId: papa.id,
+          iAmRole: AlbumUserRole.viewer,
+        ),
+        [shared.id],
+      );
+    });
+
+    test('loads photos from matching albums through remoteAlbumAsset', () async {
+      final me = await ctx.newUser();
+      final papa = await ctx.newUser();
+      final shared = await ctx.newRemoteAlbum(ownerId: papa.id, name: 'Shared');
+      await ctx.newRemoteAlbumUser(albumId: shared.id, userId: me.id, role: AlbumUserRole.viewer);
+      final kept = await ctx.newRemoteAsset(ownerId: papa.id);
+      final otherAlbum = await ctx.newRemoteAlbum(ownerId: me.id, name: 'Mine');
+      final other = await ctx.newRemoteAsset(ownerId: me.id);
+      await ctx.newRemoteAlbumAsset(albumId: shared.id, assetId: kept.id);
+      await ctx.newRemoteAlbumAsset(albumId: otherAlbum.id, assetId: other.id);
+
+      final albumIds = await sut.getAlbumIdsForSearchAccess(currentUserId: me.id, sharedWithMe: true);
+      final assets = await sut.getAssetsForSearchAccess(albumIds: albumIds);
+
+      expect(assets.map((asset) => asset.id), [kept.id]);
+    });
+  });
+
+  group('album roles and favorites', () {
+    test('stores the selected role when adding album members', () async {
+      final owner = await ctx.newUser();
+      final viewer = await ctx.newUser();
+      final album = await ctx.newRemoteAlbum(ownerId: owner.id);
+
+      await sut.addUsers(album.id, [viewer.id], role: AlbumUserRole.viewer);
+
+      expect(await sut.getUserRole(album.id, viewer.id), AlbumUserRole.viewer);
+    });
+
+    test('updates an existing member role', () async {
+      final owner = await ctx.newUser();
+      final member = await ctx.newUser();
+      final album = await ctx.newRemoteAlbum(ownerId: owner.id);
+      await ctx.newRemoteAlbumUser(albumId: album.id, userId: member.id, role: AlbumUserRole.editor);
+
+      await sut.updateUserRole(album.id, userId: member.id, role: AlbumUserRole.viewer);
+
+      expect(await sut.getUserRole(album.id, member.id), AlbumUserRole.viewer);
+    });
+
+    test('returns only favorite assets that belong to the album', () async {
+      final owner = await ctx.newUser();
+      final album = await ctx.newRemoteAlbum(ownerId: owner.id);
+      final favorite = await ctx.newRemoteAsset(ownerId: owner.id, isFavorite: true);
+      final regular = await ctx.newRemoteAsset(ownerId: owner.id);
+      final otherFavorite = await ctx.newRemoteAsset(ownerId: owner.id, isFavorite: true);
+      await ctx.newRemoteAlbumAsset(albumId: album.id, assetId: favorite.id);
+      await ctx.newRemoteAlbumAsset(albumId: album.id, assetId: regular.id);
+
+      expect(await sut.getFavoriteAssetIds(album.id), [favorite.id]);
+      expect(await sut.getFavoriteAssetIds(album.id), isNot(contains(otherFavorite.id)));
     });
   });
 }

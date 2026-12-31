@@ -5,8 +5,9 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
-import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
+import 'package:immich_mobile/utils/person_timeline_assets.dart';
 
 @RoutePage()
 class PersonFeaturedPhotoPage extends ConsumerStatefulWidget {
@@ -33,12 +34,11 @@ class _PersonFeaturedPhotoPageState extends ConsumerState<PersonFeaturedPhotoPag
       return const [];
     }
 
-    final timelineService = ref.read(timelineFactoryProvider).person(user.id, widget.person.id);
-    try {
-      return await timelineService.loadAllAssets();
-    } finally {
-      await timelineService.dispose();
-    }
+    return loadPersonTimelineAssets(
+      ref.read(driftProvider).timelineRepository,
+      userId: user.id,
+      personId: widget.person.id,
+    );
   }
 
   @override

@@ -1,31 +1,102 @@
+import 'package:immich_mobile/domain/models/album/album.model.dart';
+import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/search_result.model.dart';
 import 'package:immich_mobile/extensions/asset_extensions.dart';
-import 'package:immich_mobile/extensions/string_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:logging/logging.dart';
 
+typedef LoadSearchAccessAlbumIds =
+    Future<List<String>> Function({
+      required String currentUserId,
+      required bool sharedWithMe,
+      String? sharedWithUserId,
+      AlbumUserRole? iAmRole,
+    });
+
+typedef LoadSearchAccessAssets = Future<List<BaseAsset>> Function(List<String> albumIds, {required bool archive});
+
 class SearchService {
   final _log = Logger("SearchService");
   final SearchApiRepository _searchApiRepository;
+  final LoadSearchAccessAlbumIds? _loadAccessAlbumIds;
+  final LoadSearchAccessAssets? _loadAccessAssets;
+  final String? Function()? _currentUserId;
 
-  SearchService(this._searchApiRepository);
+  SearchService(this._searchApiRepository, {this._loadAccessAlbumIds, this._loadAccessAssets, this._currentUserId});
 
-  Future<SearchResult?> search(SearchFilter filter, int page) async {
+  Future<SearchResult?> search(SearchFilter filter, String pageToken) async {
     try {
-      final response = await _searchApiRepository.search(filter, page);
-
-      if (response == null || response.assets.items.isEmpty) {
-        return null;
-      }
-
-      return SearchResult(
-        assets: response.assets.items.map((e) => e.toDto()).toList(),
-        nextPage: response.assets.nextPage?.toInt(),
-      );
+      return await searchOrThrow(filter, pageToken);
     } catch (error, stackTrace) {
       _log.severe("Failed to search for assets", error, stackTrace);
     }
     return null;
+  }
+
+  /// Same Search as [search], but API and access-filter failures are rethrown.
+  /// Auto-album sync uses this so a failed Search cannot look like "no matches".
+  Future<SearchResult?> searchOrThrow(SearchFilter filter, String pageToken) async {
+    var effective = filter;
+    if (filter.hasAlbumAccessFilter) {
+      final resolved = await _resolveAccessFilter(filter, pageToken);
+      if (resolved == null) {
+        return const SearchResult(assets: [], nextPage: null);
+      }
+      if (resolved.localResult != null) {
+        return resolved.localResult;
+      }
+      effective = resolved.filter;
+    }
+
+    final response = await _searchApiRepository.search(effective, pageToken);
+
+    if (response == null) {
+      throw StateError('Search returned no response');
+    }
+    if (response.assets.items.isEmpty) {
+      return null;
+    }
+
+    final isSmart =
+        (effective.context != null && effective.context!.isNotEmpty) ||
+        (effective.assetId != null && effective.assetId!.isNotEmpty);
+    final nextPage = isSmart && effective.requiresStructuredFilter
+        ? null
+        : (response.assets.nextCursor ?? response.assets.nextPage);
+
+    return SearchResult(assets: response.assets.items.map((e) => e.toDto()).toList(), nextPage: nextPage);
+  }
+
+  Future<({SearchFilter filter, SearchResult? localResult})?> _resolveAccessFilter(
+    SearchFilter filter,
+    String pageToken,
+  ) async {
+    final userId = _currentUserId?.call();
+    final loadAlbumIds = _loadAccessAlbumIds;
+    if (userId == null || loadAlbumIds == null) {
+      return null;
+    }
+
+    final albumIds = await loadAlbumIds(
+      currentUserId: userId,
+      sharedWithMe: filter.sharedWithMe,
+      sharedWithUserId: filter.sharedWithUserId,
+      iAmRole: filter.iAmRole,
+    );
+    if (albumIds.isEmpty) {
+      return null;
+    }
+
+    if (filter.isAlbumAccessOnly && _loadAccessAssets != null) {
+      if (pageToken.isNotEmpty) {
+        return (filter: filter, localResult: const SearchResult(assets: [], nextPage: null));
+      }
+
+      final assets = await _loadAccessAssets(albumIds, archive: filter.display.isArchive);
+      return (filter: filter, localResult: SearchResult(assets: assets, nextPage: null));
+    }
+
+    return (filter: filter.copyWith(resolvedAccessAlbumIds: albumIds), localResult: null);
   }
 }

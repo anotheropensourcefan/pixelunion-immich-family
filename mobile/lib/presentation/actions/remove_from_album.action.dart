@@ -4,6 +4,7 @@ import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/actions/action.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
 
@@ -39,6 +40,9 @@ class RemoveFromAlbumAction extends AssetActionBuilder {
 
     try {
       final count = await albumService.removeAssets(albumId: albumId, assetIds: assetIds);
+      try {
+        await ref.read(autoAlbumProvider.notifier).recordManualRemoves(albumId, assetIds);
+      } catch (_) {}
       if (!context.mounted) {
         return;
       }

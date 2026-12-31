@@ -6,12 +6,13 @@ import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/providers/search/search_filter.provider.dart';
 import 'package:immich_mobile/widgets/search/search_filter/common/dropdown.dart';
+import 'package:immich_mobile/widgets/search/search_filter/match_mode_toggle.dart';
 import 'package:openapi/api.dart';
 
 class CameraPicker extends HookConsumerWidget {
   const CameraPicker({super.key, required this.onSelect, this.filter});
 
-  final Function(Map<String, String?>) onSelect;
+  final Function(SearchCameraFilter) onSelect;
   final SearchCameraFilter? filter;
 
   @override
@@ -20,6 +21,11 @@ class CameraPicker extends HookConsumerWidget {
     final modelTextController = useTextEditingController(text: filter?.model);
     final selectedMake = useState<String?>(filter?.make);
     final selectedModel = useState<String?>(filter?.model);
+    final pickerMode = useState(filter?.mode ?? SearchMatchMode.include);
+
+    void emit() {
+      onSelect(SearchCameraFilter(make: selectedMake.value, model: selectedModel.value, mode: pickerMode.value));
+    }
 
     final make = ref.watch(
       getSearchSuggestionsProvider(const SearchSuggestionArgs(type: SearchSuggestionType.cameraMake)),
@@ -45,8 +51,9 @@ class CameraPicker extends HookConsumerWidget {
           return;
         }
         selectedMake.value = value.toString();
+        selectedModel.value = null;
         modelTextController.value = TextEditingValue.empty;
-        onSelect({'make': selectedMake.value, 'model': null});
+        emit();
       },
     );
 
@@ -61,20 +68,33 @@ class CameraPicker extends HookConsumerWidget {
       leadingIcon: const Icon(Icons.camera),
       onSelected: (value) {
         selectedModel.value = value.toString();
-        onSelect({'make': selectedMake.value, 'model': selectedModel.value});
+        emit();
       },
     );
 
-    if (context.isMobile) {
-      return Column(children: [makeWidget, const SizedBox(height: 8), modelWidget]);
-    }
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+    return Column(
       children: [
-        Expanded(child: makeWidget),
-        const SizedBox(width: 16),
-        Expanded(child: modelWidget),
+        MatchModeToggle(
+          mode: pickerMode.value,
+          onChanged: (mode) {
+            pickerMode.value = mode;
+            emit();
+          },
+        ),
+        const SizedBox(height: 8),
+        if (context.isMobile) ...[
+          makeWidget,
+          const SizedBox(height: 8),
+          modelWidget,
+        ] else
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              Expanded(child: makeWidget),
+              const SizedBox(width: 16),
+              Expanded(child: modelWidget),
+            ],
+          ),
       ],
     );
   }

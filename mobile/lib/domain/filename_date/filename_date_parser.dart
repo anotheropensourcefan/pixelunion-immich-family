@@ -113,18 +113,15 @@ String? _namedGroup(Match match, String name) {
   }
 }
 
-DateTime proposeFilenameDateTime(FilenameDateMatch match, DateTime current) {
-  final localCurrent = current.toLocal();
+DateTime proposeFilenameDateTime(FilenameDateMatch match, DateTime? current) {
   if (match.hasTime) {
     return DateTime(match.year, match.month, match.day, match.hour!, match.minute!, match.second ?? 0);
   }
 
-  return DateTime(
-    match.year,
-    match.month,
-    match.day,
-    localCurrent.hour,
-    localCurrent.minute,
-    localCurrent.second,
-  );
+  if (current == null) {
+    return DateTime(match.year, match.month, match.day);
+  }
+
+  final localCurrent = current.toLocal();
+  return DateTime(match.year, match.month, match.day, localCurrent.hour, localCurrent.minute, localCurrent.second);
 }

@@ -12,6 +12,7 @@ import 'package:immich_mobile/extensions/asyncvalue_extensions.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/action_buttons/download_status_floating_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/general_bottom_sheet.widget.dart';
+import 'package:immich_mobile/presentation/widgets/search/auto_album_timeline_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/multi_select_status_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrubber.widget.dart';
@@ -298,13 +299,20 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
         return false;
       });
 
-      // If exact date not found, try to find the closest month
+      // If exact date not found, try to find the closest month, then the year
       final fallbackSegment =
           targetSegment ??
           segments.firstWhereOrNull((segment) {
             if (segment.bucket is TimeBucket) {
               final segmentDate = (segment.bucket as TimeBucket).date;
               return segmentDate.year == date.year && segmentDate.month == date.month;
+            }
+            return false;
+          }) ??
+          segments.firstWhereOrNull((segment) {
+            if (segment.bucket is TimeBucket) {
+              final segmentDate = (segment.bucket as TimeBucket).date;
+              return segmentDate.year == date.year;
             }
             return false;
           });
@@ -330,8 +338,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     final isMultiSelectStatusVisible = !isSelectionMode && isMultiSelectEnabled;
     final isReadonlyModeEnabled = ref.watch(readonlyModeProvider);
     final isSearchView = ref.watch(timelineServiceProvider).origin == TimelineOrigin.search;
-    final isSelectAllVisible =
-        !isReadonlyModeEnabled && !isSelectionMode && (isMultiSelectEnabled || isSearchView);
+    final isSelectAllVisible = !isReadonlyModeEnabled && !isSelectionMode && (isMultiSelectEnabled || isSearchView);
     final isBottomWidgetVisible =
         widget.bottomSheet != null && (isMultiSelectStatusVisible || widget.persistentBottomBar);
     final smoothScrubbing = ref.watch(appConfigProvider.select((config) => config.timeline.smoothScrubbing));
@@ -452,7 +459,12 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                               right: 12,
                               child: const SizedBox(
                                 height: kToolbarHeight,
-                                child: Center(child: SelectAllTimelineButton()),
+                                child: Center(
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [AutoAlbumTimelineButton(), SelectAllTimelineButton()],
+                                  ),
+                                ),
                               ),
                             ),
                           if (isBottomWidgetVisible) widget.bottomSheet!,

@@ -9,6 +9,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/sliver_app_bar/item_count_text.widget.dart';
 import 'package:immich_mobile/presentation/widgets/sliver_app_bar/random_asset_background_image.widget.dart';
+import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
@@ -51,6 +52,9 @@ class _MesmerizingSliverAppBarState extends ConsumerState<RemoteAlbumSliverAppBa
     if (currentAlbum == null) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
+
+    final albums = ref.watch(remoteAlbumProvider.select((state) => state.albums));
+    final displayTitle = ref.watch(companionAlbumIndexProvider).uiName(currentAlbum, albums);
 
     final Color? actionIconColor = Color.lerp(Colors.white, context.primaryColor, _scrollProgress);
 
@@ -98,7 +102,7 @@ class _MesmerizingSliverAppBarState extends ConsumerState<RemoteAlbumSliverAppBa
             duration: const Duration(milliseconds: 200),
             child: scrollProgress > 0.95
                 ? Text(
-                    currentAlbum.name,
+                    displayTitle,
                     style: TextStyle(color: context.primaryColor, fontWeight: FontWeight.w600, fontSize: 18),
                   )
                 : null,
@@ -175,6 +179,9 @@ class _ExpandedBackgroundState extends ConsumerState<_ExpandedBackground> with S
       return const SizedBox.shrink();
     }
 
+    final albums = ref.watch(remoteAlbumProvider.select((state) => state.albums));
+    final displayTitle = ref.watch(companionAlbumIndexProvider).uiName(currentAlbum, albums);
+
     final dateRange = ref.watch(remoteAlbumDateRangeProvider(currentAlbum.id));
     return Stack(
       fit: StackFit.expand,
@@ -250,8 +257,7 @@ class _ExpandedBackgroundState extends ConsumerState<_ExpandedBackground> with S
                 GestureDetector(
                   onTap: widget.onEditTitle,
                   child: LayoutBuilder(
-                    builder: (context, constraints) =>
-                        _DynamicText(text: currentAlbum.name, maxWidth: constraints.maxWidth),
+                    builder: (context, constraints) => _DynamicText(text: displayTitle, maxWidth: constraints.maxWidth),
                   ),
                 ),
                 if (currentAlbum.description.isNotEmpty)

@@ -8,11 +8,15 @@ import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/domain/services/remote_album.service.dart';
+import 'package:immich_mobile/domain/utils/subalbum_name.dart';
+import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/models/albums/album_search.model.dart';
 import 'package:immich_mobile/providers/album/album_sort_by_options.provider.dart';
 import 'package:immich_mobile/providers/album/pending_album_uploads.provider.dart';
 import 'package:immich_mobile/providers/backup/asset_upload_progress.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/companion_album.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
 import 'package:logging/logging.dart';
@@ -37,7 +41,15 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
   @override
   RemoteAlbumState build() {
     _remoteAlbumService = ref.read(remoteAlbumServiceProvider);
+    ref.watch(companionAlbumServiceProvider);
     return const RemoteAlbumState(albums: []);
+  }
+
+  String _parentServerTitle(String title) {
+    if (title.contains(SubalbumName.separator)) {
+      return title;
+    }
+    return SettingsRepository.instance.appConfig.album.favoritesNaming.parentServerNameFromTyped(title);
   }
 
   Future<List<RemoteAlbum>> _getAll() async {
@@ -53,6 +65,12 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
 
   Future<void> refresh() async {
     await _getAll();
+    try {
+      await ref.read(companionAlbumServiceProvider).syncExisting();
+      await _getAll();
+    } catch (error, stack) {
+      _logger.warning('Failed to sync favorites companion albums', error, stack);
+    }
   }
 
   List<RemoteAlbum> searchAlbums(
@@ -86,7 +104,7 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
       }
 
       final album = await _remoteAlbumService.createAlbum(
-        title: title,
+        title: _parentServerTitle(title),
         owner: currentUser,
         description: description,
         assetIds: assetIds,
@@ -117,7 +135,7 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
 
       final candidates = RemoteAlbumService.categorizeCandidates(assets);
       final album = await _remoteAlbumService.createAlbum(
-        title: title,
+        title: _parentServerTitle(title),
         owner: currentUser,
         description: description,
         assetIds: candidates.remoteAssetIds,
@@ -165,6 +183,11 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
 
       state = state.copyWith(albums: updatedAlbums);
 
+      if (name != null) {
+        await ref.read(companionAlbumServiceProvider).onParentRenamed(updatedAlbum);
+        await refresh();
+      }
+
       return updatedAlbum;
     } catch (error, stack) {
       _logger.severe('Failed to update album', error, stack);
@@ -181,7 +204,14 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
   }
 
   Future<void> deleteAlbum(String albumId) async {
+    try {
+      await ref.read(companionAlbumServiceProvider).deleteCompanionOf(albumId);
+    } catch (error, stack) {
+      _logger.warning('Failed to delete favorites companion album for $albumId', error, stack);
+    }
+
     await _remoteAlbumService.deleteAlbum(albumId);
+    await ref.read(autoAlbumProvider.notifier).deleteRecord(albumId);
 
     final updatedAlbums = state.albums.where((album) => album.id != albumId).toList();
     state = state.copyWith(albums: updatedAlbums);
@@ -194,6 +224,7 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
   Future<({int added, int failed})> addAssets(String albumId, List<String> assetIds) async {
     final result = await _remoteAlbumService.addAssets(albumId: albumId, assetIds: assetIds);
     if (result.added > 0) {
+      await ref.read(autoAlbumProvider.notifier).recordManualAdds(albumId, assetIds);
       await _refreshAlbumInState(albumId);
     }
     return result;
@@ -210,6 +241,7 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
 
     final added = await _remoteAlbumService.linkUploadedAssetToAlbum(albumId, remoteId, currentUser, source);
     if (added > 0) {
+      await ref.read(autoAlbumProvider.notifier).recordManualAdds(albumId, [remoteId]);
       await _refreshAlbumInState(albumId);
     }
     return added;
@@ -251,6 +283,7 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
         ),
       );
       if (added > 0) {
+        await ref.read(autoAlbumProvider.notifier).recordManualAdds(albumId, candidates.remoteAssetIds);
         await _refreshAlbumInState(albumId);
       }
       return added;
@@ -284,8 +317,12 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
     state = state.copyWith(albums: state.albums.map((album) => album.id == albumId ? updated : album).toList());
   }
 
-  Future<void> addUsers(String albumId, List<String> userIds) {
-    return _remoteAlbumService.addUsers(albumId: albumId, userIds: userIds);
+  Future<void> addUsers(String albumId, List<String> userIds, {AlbumUserRole role = AlbumUserRole.editor}) {
+    return _remoteAlbumService.addUsers(albumId: albumId, userIds: userIds, role: role);
+  }
+
+  Future<void> updateUserRole(String albumId, String userId, AlbumUserRole role) {
+    return _remoteAlbumService.updateUserRole(albumId, userId: userId, role: role);
   }
 
   Future<void> removeUser(String albumId, String userId) {

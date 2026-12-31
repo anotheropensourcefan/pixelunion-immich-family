@@ -74,6 +74,24 @@ void main() {
         ],
       });
 
+      test('returns every album for the all filter', () {
+        final result = sut.searchAlbums(albums, '', owner.id, QuickFilterMode.all, access);
+
+        expect(result.map((album) => album.id), [ownedAlbum.id, editorAlbum.id, viewerAlbum.id]);
+      });
+
+      test('filters albums owned by the current user', () {
+        final result = sut.searchAlbums(albums, '', owner.id, QuickFilterMode.myAlbums, access);
+
+        expect(result.map((album) => album.id), [ownedAlbum.id]);
+      });
+
+      test('filters albums shared with the current user', () {
+        final result = sut.searchAlbums(albums, '', owner.id, QuickFilterMode.sharedWithMe, access);
+
+        expect(result.map((album) => album.id), [editorAlbum.id, viewerAlbum.id]);
+      });
+
       test('filters albums where the current user is editor', () {
         final result = sut.searchAlbums(albums, '', editor.id, QuickFilterMode.editor, access);
 
@@ -90,6 +108,61 @@ void main() {
         final result = sut.searchAlbums(albums, '', owner.id, QuickFilterMode.sharedWithPerson, access, other.id);
 
         expect(result.map((album) => album.id), [ownedAlbum.id, editorAlbum.id, viewerAlbum.id]);
+      });
+    });
+
+    group('addUsers', () {
+      test('adds members with the selected album role', () async {
+        when(() => mocks.albumApi.addUsers('album-1', ['user-1'], role: AlbumUserRole.viewer)).thenAnswer((_) async {});
+        when(
+          () => mocks.remoteAlbum.addUsers('album-1', ['user-1'], role: AlbumUserRole.viewer),
+        ).thenAnswer((_) async {});
+
+        await sut.addUsers(albumId: 'album-1', userIds: ['user-1'], role: AlbumUserRole.viewer);
+
+        verify(() => mocks.albumApi.addUsers('album-1', ['user-1'], role: AlbumUserRole.viewer)).called(1);
+        verify(() => mocks.remoteAlbum.addUsers('album-1', ['user-1'], role: AlbumUserRole.viewer)).called(1);
+      });
+    });
+
+    group('updateUserRole', () {
+      test('changes a member role through the existing album user API', () async {
+        when(
+          () => mocks.albumApi.updateUserRole('album-1', userId: 'user-1', role: AlbumUserRole.editor),
+        ).thenAnswer((_) async {});
+        when(
+          () => mocks.remoteAlbum.updateUserRole('album-1', userId: 'user-1', role: AlbumUserRole.editor),
+        ).thenAnswer((_) async {});
+
+        await sut.updateUserRole('album-1', userId: 'user-1', role: AlbumUserRole.editor);
+
+        verify(() => mocks.albumApi.updateUserRole('album-1', userId: 'user-1', role: AlbumUserRole.editor)).called(1);
+        verify(
+          () => mocks.remoteAlbum.updateUserRole('album-1', userId: 'user-1', role: AlbumUserRole.editor),
+        ).called(1);
+      });
+    });
+
+    group('getAssetShareOverlay', () {
+      test('loads containing albums and members from local repositories', () async {
+        final owner = UserFactory.createDto(id: 'owner', name: 'Owner');
+        final editor = UserFactory.createDto(id: 'editor', name: 'Editor');
+        final album = RemoteAlbumFactory.create(id: 'family', name: 'Family');
+
+        when(() => mocks.remoteAlbum.getAlbumsContainingAsset('asset-1')).thenAnswer((_) async => [album]);
+        when(() => mocks.remoteAlbum.getAlbumMembersByAlbumId(albumIds: [album.id])).thenAnswer(
+          (_) async => {
+            album.id: [
+              AlbumMember(user: owner, role: AlbumUserRole.owner),
+              AlbumMember(user: editor, role: AlbumUserRole.editor),
+            ],
+          },
+        );
+
+        final overlay = await sut.getAssetShareOverlay('asset-1');
+
+        expect(overlay.albumNames, ['Family']);
+        expect(overlay.people.map((user) => user.id), ['owner', 'editor']);
       });
     });
   });

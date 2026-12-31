@@ -15,6 +15,7 @@ import 'package:immich_mobile/repositories/auth.repository.dart';
 import 'package:immich_mobile/repositories/auth_api.repository.dart';
 import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/services/network.service.dart';
+import 'package:immich_mobile/services/pu_saved_servers.service.dart';
 import 'package:logging/logging.dart';
 import 'package:openapi/api.dart';
 
@@ -116,6 +117,7 @@ class AuthService {
   Future<void> clearLocalData() async {
     // Cancel any ongoing background sync operations before clearing data
     await _backgroundSyncManager.cancel();
+    await PuSavedServersService.clearCurrentToken();
     await Future.wait([
       _authRepository.clearLocalData(),
       Store.delete(StoreKey.currentUser),

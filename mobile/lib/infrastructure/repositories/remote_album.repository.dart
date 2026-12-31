@@ -319,6 +319,69 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
     return query.map((row) => row.readTable(_db.remoteAssetEntity).toDto()).get();
   }
 
+  /// Album IDs matching Search **Shared with** / **I am**, using local `remoteAlbumUser`.
+  Future<List<String>> getAlbumIdsForSearchAccess({
+    required String currentUserId,
+    bool sharedWithMe = false,
+    String? sharedWithUserId,
+    AlbumUserRole? iAmRole,
+  }) async {
+    Set<String>? albumIds;
+
+    Future<Set<String>> albumIdsWhere(Expression<bool> Function($RemoteAlbumUserEntityTable row) predicate) async {
+      final rows = await (_db.remoteAlbumUserEntity.select()..where(predicate)).get();
+      return {for (final row in rows) row.albumId};
+    }
+
+    if (sharedWithMe) {
+      albumIds = await albumIdsWhere(
+        (row) => row.role.equalsValue(AlbumUserRole.owner) & row.userId.equals(currentUserId).not(),
+      );
+    } else if (sharedWithUserId != null) {
+      albumIds = await albumIdsWhere((row) => row.userId.equals(sharedWithUserId));
+    }
+
+    if (iAmRole != null) {
+      final iAmAlbumIds = await albumIdsWhere(
+        (row) => row.userId.equals(currentUserId) & row.role.equalsValue(iAmRole),
+      );
+      albumIds = albumIds == null ? iAmAlbumIds : albumIds.intersection(iAmAlbumIds);
+    }
+
+    return albumIds?.toList() ?? const [];
+  }
+
+  /// Photos in the given albums, via local `remoteAlbumAsset` joins.
+  Future<List<RemoteAsset>> getAssetsForSearchAccess({
+    required List<String> albumIds,
+    AssetVisibility visibility = AssetVisibility.timeline,
+  }) async {
+    if (albumIds.isEmpty) {
+      return const [];
+    }
+
+    final query =
+        _db.remoteAlbumAssetEntity.select().join([
+          innerJoin(_db.remoteAssetEntity, _db.remoteAssetEntity.id.equalsExp(_db.remoteAlbumAssetEntity.assetId)),
+        ])..where(
+          _db.remoteAlbumAssetEntity.albumId.isIn(albumIds) &
+              _db.remoteAssetEntity.deletedAt.isNull() &
+              _db.remoteAssetEntity.visibility.equalsValue(visibility),
+        );
+
+    final seen = <String>{};
+    final assets = <RemoteAsset>[];
+    for (final row in await query.get()) {
+      final asset = row.readTable(_db.remoteAssetEntity).toDto();
+      if (seen.add(asset.id)) {
+        assets.add(asset);
+      }
+    }
+
+    assets.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return assets;
+  }
+
   Future<int> addAssets(String albumId, List<String> assetIds) async {
     if (assetIds.isEmpty) {
       return 0;
@@ -374,18 +437,33 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
         );
   }
 
-  Future<void> addUsers(String albumId, List<String> userIds) {
+  Future<void> addUsers(String albumId, List<String> userIds, {AlbumUserRole role = AlbumUserRole.editor}) {
     final albumUsers = userIds.map(
-      (assetId) => RemoteAlbumUserEntityCompanion(
-        albumId: Value(albumId),
-        userId: Value(assetId),
-        role: const Value(AlbumUserRole.editor),
-      ),
+      (userId) => RemoteAlbumUserEntityCompanion(albumId: Value(albumId), userId: Value(userId), role: Value(role)),
     );
 
     return _db.batch((batch) {
       batch.insertAll(_db.remoteAlbumUserEntity, albumUsers);
     });
+  }
+
+  Future<void> updateUserRole(String albumId, {required String userId, required AlbumUserRole role}) {
+    final query = _db.update(_db.remoteAlbumUserEntity)
+      ..where((row) => row.albumId.equals(albumId) & row.userId.equals(userId));
+    return query.write(RemoteAlbumUserEntityCompanion(role: Value(role)));
+  }
+
+  Future<List<String>> getFavoriteAssetIds(String albumId) {
+    final query =
+        _db.remoteAlbumAssetEntity.select().join([
+          innerJoin(_db.remoteAssetEntity, _db.remoteAssetEntity.id.equalsExp(_db.remoteAlbumAssetEntity.assetId)),
+        ])..where(
+          _db.remoteAlbumAssetEntity.albumId.equals(albumId) &
+              _db.remoteAssetEntity.isFavorite.equals(true) &
+              _db.remoteAssetEntity.deletedAt.isNull(),
+        );
+
+    return query.map((row) => row.read(_db.remoteAssetEntity.id)!).get();
   }
 
   Future<void> removeUser(String albumId, {required String userId}) {

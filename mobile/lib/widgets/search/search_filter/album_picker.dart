@@ -7,14 +7,16 @@ import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/string_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/widgets/common/search_field.dart';
+import 'package:immich_mobile/widgets/search/search_filter/match_mode_toggle.dart';
 
 class AlbumPicker extends HookConsumerWidget {
   const AlbumPicker({super.key, required this.onSelect, this.initialSelection});
 
-  final Function(Set<RemoteAlbum>) onSelect;
-  final Set<RemoteAlbum>? initialSelection;
+  final Function(Set<SearchAlbumSelection>) onSelect;
+  final Set<SearchAlbumSelection>? initialSelection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -22,7 +24,11 @@ class AlbumPicker extends HookConsumerWidget {
     final searchQuery = useState('');
     final isLoading = useState(true);
     final albums = ref.watch(remoteAlbumProvider.select((state) => state.albums));
-    final selectedIds = useState<Set<String>>({...?initialSelection?.map((album) => album.id)});
+    final companionIndex = ref.watch(companionAlbumIndexProvider);
+    final selected = useState<Map<String, SearchAlbumSelection>>({
+      for (final selection in initialSelection ?? const <SearchAlbumSelection>{}) selection.album.id: selection,
+    });
+    final pickerMode = useState(SearchMatchMode.include);
     const borderRadius = BorderRadius.all(Radius.circular(20));
 
     useEffect(() {
@@ -40,19 +46,20 @@ class AlbumPicker extends HookConsumerWidget {
       return null;
     }, const []);
 
-    Set<RemoteAlbum> selectedAlbums(List<RemoteAlbum> source) {
+    Set<SearchAlbumSelection> selectedAlbums(List<RemoteAlbum> source) {
       final byId = {for (final album in source) album.id: album};
-      for (final album in initialSelection ?? const <RemoteAlbum>{}) {
-        byId.putIfAbsent(album.id, () => album);
+      for (final selection in initialSelection ?? const <SearchAlbumSelection>{}) {
+        byId.putIfAbsent(selection.album.id, () => selection.album);
       }
       return {
-        for (final id in selectedIds.value)
-          if (byId[id] != null) byId[id]!,
+        for (final entry in selected.value.entries)
+          if (byId[entry.key] != null) SearchAlbumSelection(album: byId[entry.key]!, mode: entry.value.mode),
       };
     }
 
     return Column(
       children: [
+        MatchModeToggle(mode: pickerMode.value, onChanged: (mode) => pickerMode.value = mode),
         Padding(
           padding: const EdgeInsets.all(8),
           child: SearchField(
@@ -73,9 +80,19 @@ class AlbumPicker extends HookConsumerWidget {
               : Builder(
                   builder: (context) {
                     final query = searchQuery.value.toLowerCase().removeDiacritics();
+                    final matching = albums.where((album) {
+                      final familyName = companionIndex.displayName(album).toLowerCase().removeDiacritics();
+                      return album.name.toLowerCase().removeDiacritics().contains(query) || familyName.contains(query);
+                    }).toList();
                     final filtered =
-                        albums.where((album) => album.name.toLowerCase().removeDiacritics().contains(query)).toList()
-                          ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+                        companionIndex.hideCompanions(
+                          companionIndex.expandSearchMatches(albums: albums, filtered: matching, query: query),
+                        )..sort(
+                          (a, b) => companionIndex
+                              .displayName(a)
+                              .toLowerCase()
+                              .compareTo(companionIndex.displayName(b).toLowerCase()),
+                        );
 
                     if (filtered.isEmpty) {
                       return Center(
@@ -94,7 +111,9 @@ class AlbumPicker extends HookConsumerWidget {
                         padding: const EdgeInsets.all(8),
                         itemBuilder: (context, index) {
                           final album = filtered[index];
-                          final isSelected = selectedIds.value.contains(album.id);
+                          final current = selected.value[album.id];
+                          final isSelected = current != null;
+                          final isExclude = current?.mode == SearchMatchMode.exclude;
 
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 7.0, right: 2.0, left: 2.0),
@@ -102,14 +121,14 @@ class AlbumPicker extends HookConsumerWidget {
                               key: ValueKey(album.id),
                               shape: const RoundedRectangleBorder(borderRadius: borderRadius),
                               selected: isSelected,
-                              selectedTileColor: context.primaryColor,
+                              selectedTileColor: isExclude ? context.colorScheme.error : context.primaryColor,
                               tileColor: context.primaryColor.withAlpha(25),
                               leading: Icon(
-                                Icons.photo_album_outlined,
+                                isExclude ? Icons.remove_circle_outline : Icons.photo_album_outlined,
                                 color: isSelected ? context.colorScheme.onPrimary : context.colorScheme.onSurface,
                               ),
                               title: Text(
-                                album.name,
+                                companionIndex.displayName(album),
                                 style: context.textTheme.bodyLarge?.copyWith(
                                   color: isSelected ? context.colorScheme.onPrimary : context.colorScheme.onSurface,
                                 ),
@@ -123,13 +142,14 @@ class AlbumPicker extends HookConsumerWidget {
                                 ),
                               ),
                               onTap: () {
-                                final newSelected = {...selectedIds.value};
-                                if (isSelected) {
-                                  newSelected.remove(album.id);
+                                final next = nextSearchMatchMode(current: current?.mode, pickerMode: pickerMode.value);
+                                final updated = {...selected.value};
+                                if (next == null) {
+                                  updated.remove(album.id);
                                 } else {
-                                  newSelected.add(album.id);
+                                  updated[album.id] = SearchAlbumSelection(album: album, mode: next);
                                 }
-                                selectedIds.value = newSelected;
+                                selected.value = updated;
                                 onSelect(selectedAlbums(albums));
                               },
                             ),

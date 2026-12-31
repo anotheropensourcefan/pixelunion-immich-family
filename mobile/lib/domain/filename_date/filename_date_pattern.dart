@@ -1,3 +1,5 @@
+import 'package:immich_mobile/domain/filename_date/filename_date_review.dart';
+
 class FilenameDatePattern {
   final String id;
   final String label;
@@ -43,10 +45,21 @@ class FilenameDateMatch {
 class FilenameDateAsset {
   final String id;
   final String name;
-  final DateTime createdAt;
+  final DateTime? createdAt;
+  final DateTime? localDateTime;
+  final DateTime? dateTimeOriginal;
+  final String? timeZone;
   final bool isRemote;
 
-  const FilenameDateAsset({required this.id, required this.name, required this.createdAt, required this.isRemote});
+  const FilenameDateAsset({
+    required this.id,
+    required this.name,
+    required this.createdAt,
+    required this.isRemote,
+    this.localDateTime,
+    this.dateTimeOriginal,
+    this.timeZone,
+  });
 }
 
 class FilenameDateCandidate {
@@ -56,10 +69,7 @@ class FilenameDateCandidate {
 
   const FilenameDateCandidate({required this.asset, required this.match, required this.proposedAt});
 
-  bool get alreadyMatches {
-    final current = asset.createdAt.toLocal();
-    return current.year == match.year && current.month == match.month && current.day == match.day;
-  }
+  bool get alreadyMatches => filenameDateAlreadyMatches(asset, match);
 }
 
 enum FilenameDatePatternDecision { pending, accepted, rejected }

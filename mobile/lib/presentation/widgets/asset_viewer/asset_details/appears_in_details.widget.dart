@@ -38,6 +38,7 @@ class AppearsInDetails extends ConsumerWidget {
 
     final userId = ref.watch(currentUserProvider)?.id;
     final assetAlbums = ref.watch(albumsContainingAssetProvider(remoteAssetId));
+    final companionIndex = ref.watch(companionAlbumIndexProvider);
 
     return assetAlbums.when(
       data: (albums) {
@@ -45,7 +46,11 @@ class AppearsInDetails extends ConsumerWidget {
           return const SizedBox.shrink();
         }
 
-        albums.sortBy((a) => a.name);
+        final visibleAlbums = companionIndex.hideCompanions(albums)..sortBy((a) => companionIndex.displayName(a));
+
+        if (visibleAlbums.isEmpty) {
+          return const SizedBox.shrink();
+        }
 
         return Padding(
           padding: const EdgeInsets.only(top: 16.0),
@@ -60,7 +65,7 @@ class AppearsInDetails extends ConsumerWidget {
                 padding: const EdgeInsets.only(left: 12),
                 child: Column(
                   spacing: 12,
-                  children: albums.map((album) {
+                  children: visibleAlbums.map((album) {
                     final isOwner = album.ownerId == userId;
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,6 +73,7 @@ class AppearsInDetails extends ConsumerWidget {
                         AlbumTile(
                           album: album,
                           isOwner: isOwner,
+                          displayName: companionIndex.displayName(album),
                           showAccess: false,
                           onAlbumSelected: (album) async {
                             ref.invalidate(assetViewerProvider);

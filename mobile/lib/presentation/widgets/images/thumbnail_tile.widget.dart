@@ -2,10 +2,12 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/duration_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
+import 'package:immich_mobile/presentation/widgets/images/timeline_share_overlay.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/backup/asset_upload_progress.provider.dart';
@@ -63,6 +65,13 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> {
 
     final bool storageIndicator =
         ref.watch(appConfigProvider.select((s) => s.timeline.storageIndicator)) && widget.showStorageIndicator;
+    final shareOverlay = ref.watch(appConfigProvider.select((s) => s.timeline.shareOverlay));
+    final showShareOverlay =
+        widget.showStorageIndicator &&
+        shareOverlay != TimelineShareOverlay.hidden &&
+        asset != null &&
+        asset.hasRemote &&
+        asset.remoteId != null;
 
     if (!isCurrentAsset) {
       _hideIndicators = false;
@@ -155,33 +164,32 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> {
                       ),
                     ),
                   ),
-                if (storageIndicator && asset != null)
+                if ((storageIndicator || showShareOverlay) && asset != null)
                   AnimatedOpacity(
                     opacity: _hideIndicators ? 0.0 : 1.0,
                     duration: Durations.short4,
-                    child: switch (asset.storage) {
-                      AssetState.local => const Align(
-                        alignment: Alignment.bottomRight,
-                        child: Padding(
-                          padding: EdgeInsets.only(right: 10.0, bottom: 6.0),
-                          child: _TileOverlayIcon(Icons.cloud_off_outlined),
+                    child: Align(
+                      alignment: Alignment.bottomRight,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 10.0, bottom: 6.0),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (showShareOverlay)
+                              Padding(
+                                padding: EdgeInsets.only(right: storageIndicator ? 4.0 : 0),
+                                child: AssetTileShareOverlay(remoteAssetId: asset.remoteId!, mode: shareOverlay),
+                              ),
+                            if (storageIndicator)
+                              switch (asset.storage) {
+                                AssetState.local => const _TileOverlayIcon(Icons.cloud_off_outlined),
+                                AssetState.remote => const _TileOverlayIcon(Icons.cloud_outlined),
+                                AssetState.merged => const _TileOverlayIcon(Icons.cloud_done_outlined),
+                              },
+                          ],
                         ),
                       ),
-                      AssetState.remote => const Align(
-                        alignment: Alignment.bottomRight,
-                        child: Padding(
-                          padding: EdgeInsets.only(right: 10.0, bottom: 6.0),
-                          child: _TileOverlayIcon(Icons.cloud_outlined),
-                        ),
-                      ),
-                      AssetState.merged => const Align(
-                        alignment: Alignment.bottomRight,
-                        child: Padding(
-                          padding: EdgeInsets.only(right: 10.0, bottom: 6.0),
-                          child: _TileOverlayIcon(Icons.cloud_done_outlined),
-                        ),
-                      ),
-                    },
+                    ),
                   ),
 
                 if (asset != null && asset.isFavorite)

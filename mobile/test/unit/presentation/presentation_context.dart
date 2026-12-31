@@ -72,6 +72,7 @@ class PresentationContext {
   Drift _mockDrift() {
     final drift = MockDrift();
     when(() => drift.remoteAssetRepository).thenReturn(repository.remoteAsset.repo);
+    when(() => drift.remoteAlbumRepository).thenReturn(repository.remoteAlbum);
     return drift;
   }
 

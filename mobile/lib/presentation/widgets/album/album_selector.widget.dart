@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
+import 'package:immich_mobile/domain/utils/subalbum_name.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
@@ -20,6 +21,8 @@ import 'package:immich_mobile/providers/album/album_sort_by_options.provider.dar
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/asset_share_overlay.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
@@ -37,8 +40,9 @@ typedef AlbumSelectorCallback = void Function(RemoteAlbum album);
 class AlbumSelector extends ConsumerStatefulWidget {
   final AlbumSelectorCallback onAlbumSelected;
   final Function? onKeyboardExpanded;
+  final bool groupSubalbums;
 
-  const AlbumSelector({super.key, required this.onAlbumSelected, this.onKeyboardExpanded});
+  const AlbumSelector({super.key, required this.onAlbumSelected, this.onKeyboardExpanded, this.groupSubalbums = false});
 
   @override
   ConsumerState<AlbumSelector> createState() => _AlbumSelectorState();
@@ -109,24 +113,46 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
     unawaited(filterAlbums());
   }
 
-  Future<void> pickSharedWithPerson() async {
-    final selected = await showModalBottomSheet<UserDto>(
+  Future<void> pickSharedWith() async {
+    final selected = await showModalBottomSheet<_SharedWithSelection>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => const _AlbumAccessUserPicker(),
+      builder: (context) => _AlbumSharedWithPicker(
+        selectedMe: filter.mode == QuickFilterMode.sharedWithMe,
+        selectedUserId: sharedWithUserId,
+      ),
     );
 
     if (selected == null || !mounted) {
       return;
     }
 
+    final person = selected.user;
+    if (person == null) {
+      changeFilter(QuickFilterMode.sharedWithMe);
+      return;
+    }
+
     setState(() {
-      sharedWithUserId = selected.id;
-      sharedWithUserName = selected.name;
+      sharedWithUserId = person.id;
+      sharedWithUserName = person.name;
       filter = filter.copyWith(mode: QuickFilterMode.sharedWithPerson);
     });
 
     unawaited(filterAlbums());
+  }
+
+  Future<void> pickIAmRole() async {
+    final selected = await showModalBottomSheet<QuickFilterMode>(
+      context: context,
+      builder: (context) => _AlbumIAmRolePicker(currentMode: filter.mode),
+    );
+
+    if (selected == null || !mounted) {
+      return;
+    }
+
+    changeFilter(selected);
   }
 
   Future<void> changeSort(AlbumSort sort) async {
@@ -173,9 +199,26 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
   Future<void> filterAlbums() async {
     final userId = filter.userId ?? ref.read(currentUserProvider)?.id;
     final access = ref.read(remoteAlbumAccessIndexProvider).valueOrNull;
-    final filteredAlbums = ref
+    var filteredAlbums = ref
         .read(remoteAlbumProvider.notifier)
         .searchAlbums(sortedAlbums, filter.query ?? '', userId, filter.mode, access, sharedWithUserId);
+
+    if (filter.mode == QuickFilterMode.autoAlbums) {
+      final autoAlbumIds = ref.read(autoAlbumProvider).keys.toSet();
+      filteredAlbums = filteredAlbums.where((album) => autoAlbumIds.contains(album.id)).toList();
+    }
+
+    if (widget.groupSubalbums && (filter.query ?? '').isEmpty) {
+      filteredAlbums = SubalbumName.topLevelAlbums(filteredAlbums);
+    }
+
+    final companionIndex = ref.read(companionAlbumIndexProvider);
+    filteredAlbums = companionIndex.expandSearchMatches(
+      albums: sortedAlbums,
+      filtered: filteredAlbums,
+      query: filter.query ?? '',
+    );
+    filteredAlbums = companionIndex.hideCompanions(filteredAlbums);
 
     if (!mounted) {
       return;
@@ -197,12 +240,20 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
   Widget build(BuildContext context) {
     final userId = ref.watch(currentUserProvider.select((user) => user?.id));
     ref.watch(remoteAlbumAccessIndexProvider);
+    ref.watch(companionAlbumIndexProvider);
+    ref.watch(autoAlbumProvider);
 
     // refilter and sort when albums change
     ref.listen(remoteAlbumProvider.select((state) => state.albums), (_, _) async {
       await sortAlbums();
     });
     ref.listen(remoteAlbumAccessIndexProvider, (_, _) {
+      unawaited(filterAlbums());
+    });
+    ref.listen(companionAlbumIndexProvider, (_, _) {
+      unawaited(filterAlbums());
+    });
+    ref.listen(autoAlbumProvider, (_, _) {
       unawaited(filterAlbums());
     });
 
@@ -223,9 +274,11 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
             filterMode: filter.mode,
             sharedWithUserName: sharedWithUserName,
             onChangeFilter: changeFilter,
-            onPickSharedWithPerson: pickSharedWithPerson,
+            onPickSharedWith: pickSharedWith,
+            onPickIAmRole: pickIAmRole,
             onSearch: onSearch,
             searchController: searchController,
+            showAutoAlbumsFilter: widget.groupSubalbums,
           ),
           _QuickSortAndViewMode(
             isGrid: isGrid,
@@ -457,18 +510,49 @@ class _QuickFilterButtonRow extends StatelessWidget {
   const _QuickFilterButtonRow({
     required this.filterMode,
     required this.onChangeFilter,
-    required this.onPickSharedWithPerson,
+    required this.onPickSharedWith,
+    required this.onPickIAmRole,
     required this.onSearch,
     required this.searchController,
     this.sharedWithUserName,
+    this.showAutoAlbumsFilter = false,
   });
 
   final QuickFilterMode filterMode;
   final String? sharedWithUserName;
   final void Function(QuickFilterMode) onChangeFilter;
-  final Future<void> Function() onPickSharedWithPerson;
+  final Future<void> Function() onPickSharedWith;
+  final Future<void> Function() onPickIAmRole;
   final void Function(String, QuickFilterMode) onSearch;
   final TextEditingController searchController;
+  final bool showAutoAlbumsFilter;
+
+  bool get _isSharedWithSelected =>
+      filterMode == QuickFilterMode.sharedWithMe || filterMode == QuickFilterMode.sharedWithPerson;
+
+  bool get _isIAmSelected =>
+      filterMode == QuickFilterMode.myAlbums ||
+      filterMode == QuickFilterMode.editor ||
+      filterMode == QuickFilterMode.viewer;
+
+  String _sharedWithLabel(BuildContext context) {
+    if (filterMode == QuickFilterMode.sharedWithMe) {
+      return context.t.shared_with_me;
+    }
+    if (filterMode == QuickFilterMode.sharedWithPerson && sharedWithUserName != null) {
+      return context.t.shared_with_partner(partner: sharedWithUserName!);
+    }
+    return context.t.shared_with;
+  }
+
+  String _iAmLabel(BuildContext context) {
+    return switch (filterMode) {
+      QuickFilterMode.myAlbums => context.t.album_filter_i_am_owner,
+      QuickFilterMode.editor => context.t.album_filter_i_am_editor,
+      QuickFilterMode.viewer => context.t.album_filter_i_am_viewer,
+      _ => context.t.album_filter_i_am,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -488,46 +572,30 @@ class _QuickFilterButtonRow extends StatelessWidget {
               },
             ),
             _QuickFilterButton(
-              label: context.t.shared_with_me,
-              isSelected: filterMode == QuickFilterMode.sharedWithMe,
+              label: _sharedWithLabel(context),
+              isSelected: _isSharedWithSelected,
+              showMenu: true,
               onTap: () {
-                onChangeFilter(QuickFilterMode.sharedWithMe);
-                onSearch(searchController.text, QuickFilterMode.sharedWithMe);
+                unawaited(onPickSharedWith());
               },
             ),
             _QuickFilterButton(
-              label: context.t.my_albums,
-              isSelected: filterMode == QuickFilterMode.myAlbums,
+              label: _iAmLabel(context),
+              isSelected: _isIAmSelected,
+              showMenu: true,
               onTap: () {
-                onChangeFilter(QuickFilterMode.myAlbums);
-                onSearch(searchController.text, QuickFilterMode.myAlbums);
+                unawaited(onPickIAmRole());
               },
             ),
-            _QuickFilterButton(
-              label: context.t.album_filter_i_am_editor,
-              isSelected: filterMode == QuickFilterMode.editor,
-              onTap: () {
-                onChangeFilter(QuickFilterMode.editor);
-                onSearch(searchController.text, QuickFilterMode.editor);
-              },
-            ),
-            _QuickFilterButton(
-              label: context.t.album_filter_i_am_viewer,
-              isSelected: filterMode == QuickFilterMode.viewer,
-              onTap: () {
-                onChangeFilter(QuickFilterMode.viewer);
-                onSearch(searchController.text, QuickFilterMode.viewer);
-              },
-            ),
-            _QuickFilterButton(
-              label: sharedWithUserName == null
-                  ? context.t.album_filter_shared_with_person
-                  : context.t.shared_with_partner(partner: sharedWithUserName!),
-              isSelected: filterMode == QuickFilterMode.sharedWithPerson,
-              onTap: () {
-                unawaited(onPickSharedWithPerson());
-              },
-            ),
+            if (showAutoAlbumsFilter)
+              _QuickFilterButton(
+                label: context.t.auto_albums,
+                isSelected: filterMode == QuickFilterMode.autoAlbums,
+                onTap: () {
+                  onChangeFilter(QuickFilterMode.autoAlbums);
+                  onSearch(searchController.text, QuickFilterMode.autoAlbums);
+                },
+              ),
           ],
         ),
       ),
@@ -535,8 +603,18 @@ class _QuickFilterButtonRow extends StatelessWidget {
   }
 }
 
-class _AlbumAccessUserPicker extends ConsumerWidget {
-  const _AlbumAccessUserPicker();
+class _SharedWithSelection {
+  const _SharedWithSelection.me() : user = null;
+  const _SharedWithSelection.person(this.user);
+
+  final UserDto? user;
+}
+
+class _AlbumSharedWithPicker extends ConsumerWidget {
+  const _AlbumSharedWithPicker({required this.selectedMe, this.selectedUserId});
+
+  final bool selectedMe;
+  final String? selectedUserId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -551,8 +629,14 @@ class _AlbumAccessUserPicker extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(context.t.album_filter_shared_with_person, style: context.textTheme.titleMedium),
+                child: Text(context.t.shared_with, style: context.textTheme.titleMedium),
               ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: Text(context.t.me),
+              trailing: selectedMe ? Icon(Icons.check, color: context.colorScheme.primary) : null,
+              onTap: () => Navigator.of(context).pop(const _SharedWithSelection.me()),
             ),
             Expanded(
               child: usersAsync.maybeWhen(
@@ -569,7 +653,10 @@ class _AlbumAccessUserPicker extends ConsumerWidget {
                         leading: UserCircleAvatar(user: user),
                         title: Text(user.name),
                         subtitle: Text(user.email),
-                        onTap: () => Navigator.of(context).pop(user),
+                        trailing: selectedUserId == user.id
+                            ? Icon(Icons.check, color: context.colorScheme.primary)
+                            : null,
+                        onTap: () => Navigator.of(context).pop(_SharedWithSelection.person(user)),
                       );
                     },
                   );
@@ -584,15 +671,61 @@ class _AlbumAccessUserPicker extends ConsumerWidget {
   }
 }
 
+class _AlbumIAmRolePicker extends StatelessWidget {
+  const _AlbumIAmRolePicker({required this.currentMode});
+
+  final QuickFilterMode currentMode;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(context.t.album_filter_i_am, style: context.textTheme.titleMedium),
+            ),
+          ),
+          _IAmRoleTile(label: context.t.owner, mode: QuickFilterMode.myAlbums, currentMode: currentMode),
+          _IAmRoleTile(label: context.t.role_editor, mode: QuickFilterMode.editor, currentMode: currentMode),
+          _IAmRoleTile(label: context.t.role_viewer, mode: QuickFilterMode.viewer, currentMode: currentMode),
+        ],
+      ),
+    );
+  }
+}
+
+class _IAmRoleTile extends StatelessWidget {
+  const _IAmRoleTile({required this.label, required this.mode, required this.currentMode});
+
+  final String label;
+  final QuickFilterMode mode;
+  final QuickFilterMode currentMode;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      title: Text(label),
+      trailing: currentMode == mode ? Icon(Icons.check, color: context.colorScheme.primary) : null,
+      onTap: () => Navigator.of(context).pop(mode),
+    );
+  }
+}
+
 class _QuickFilterButton extends StatelessWidget {
-  const _QuickFilterButton({required this.isSelected, required this.onTap, required this.label});
+  const _QuickFilterButton({required this.isSelected, required this.onTap, required this.label, this.showMenu = false});
 
   final bool isSelected;
   final VoidCallback onTap;
   final String label;
+  final bool showMenu;
 
   @override
   Widget build(BuildContext context) {
+    final color = isSelected ? context.colorScheme.onPrimary : context.colorScheme.onSurface;
     return TextButton(
       onPressed: onTap,
       style: ButtonStyle(
@@ -604,12 +737,12 @@ class _QuickFilterButton extends StatelessWidget {
           ),
         ),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: isSelected ? context.colorScheme.onPrimary : context.colorScheme.onSurface,
-          fontSize: 14,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: TextStyle(color: color, fontSize: 14)),
+          if (showMenu) Icon(Icons.arrow_drop_down, size: 18, color: color),
+        ],
       ),
     );
   }
@@ -703,7 +836,9 @@ class _AlbumList extends ConsumerWidget {
                     builder: (context) => ConfirmDialog(
                       onOk: () => true,
                       title: context.t.delete_album,
-                      content: context.t.album_delete_confirmation(album: album.name),
+                      content: context.t.album_delete_confirmation(
+                        album: ref.read(companionAlbumIndexProvider).displayName(album),
+                      ),
                       ok: context.t.delete,
                     ),
                   );
@@ -711,13 +846,23 @@ class _AlbumList extends ConsumerWidget {
                 onDismissed: (direction) async {
                   await ref.read(remoteAlbumProvider.notifier).deleteAlbum(album.id);
                 },
-                child: AlbumTile(album: album, isOwner: isOwner, onAlbumSelected: onAlbumSelected),
+                child: AlbumTile(
+                  album: album,
+                  isOwner: isOwner,
+                  displayName: ref.watch(companionAlbumIndexProvider).displayName(album),
+                  onAlbumSelected: onAlbumSelected,
+                ),
               ),
             );
           } else {
             return Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
-              child: AlbumTile(album: album, isOwner: isOwner, onAlbumSelected: onAlbumSelected),
+              child: AlbumTile(
+                album: album,
+                isOwner: isOwner,
+                displayName: ref.watch(companionAlbumIndexProvider).displayName(album),
+                onAlbumSelected: onAlbumSelected,
+              ),
             );
           }
         },
@@ -818,11 +963,21 @@ class _GridAlbumCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    Text(
-                      album.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                    Row(
+                      children: [
+                        if (ref.watch(autoAlbumProvider.select((records) => records.containsKey(album.id)))) ...[
+                          Icon(Icons.auto_fix_high, size: 14, color: context.colorScheme.primary),
+                          const SizedBox(width: 4),
+                        ],
+                        Expanded(
+                          child: Text(
+                            ref.watch(companionAlbumIndexProvider).displayName(album),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
                     ),
                     Text(
                       '${context.t.items_count(count: album.assetCount)} • ${album.ownerId != userId ? context.t.shared_by_user(user: album.ownerName) : context.t.owned}',
@@ -943,6 +1098,7 @@ class CreateAlbumButton extends ConsumerWidget {
 
       // Invalidate using the asset's remote ID to refresh the "Appears in" list
       ref.invalidate(albumsContainingAssetProvider(asset.remoteId!));
+      ref.invalidate(assetShareOverlayProvider(asset.remoteId!));
 
       ContextHelper(context).pop();
     }

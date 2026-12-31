@@ -85,14 +85,38 @@ class SyncLinkedAlbumService {
   ///
   /// Unlike [manageLinkedAlbums], this does not require backup album selection
   /// or the global `syncAlbums` setting. Used by the in-app folder-to-album flow.
-  Future<RemoteAlbum> ensureLinkedRemoteAlbum(LocalAlbum localAlbum, UserDto owner, {String? albumName}) async {
+  ///
+  /// When [targetAlbumId] is set, that remote album is used even if its name
+  /// differs from the folder, and any previous link is replaced.
+  Future<RemoteAlbum> ensureLinkedRemoteAlbum(
+    LocalAlbum localAlbum,
+    UserDto owner, {
+    String? albumName,
+    String? targetAlbumId,
+  }) async {
+    if (targetAlbumId != null) {
+      final targetAlbum = await _remoteAlbumRepository.get(targetAlbumId);
+      if (targetAlbum == null) {
+        throw ArgumentError('Target album not found: $targetAlbumId');
+      }
+      if (localAlbum.linkedRemoteAlbumId != targetAlbum.id) {
+        await _localAlbumRepository.linkRemoteAlbum(localAlbum.id, targetAlbum.id);
+      }
+      return targetAlbum;
+    }
+
     final linkedRemoteAlbumId = localAlbum.linkedRemoteAlbumId;
     if (linkedRemoteAlbumId != null) {
       final linkedAlbum = await _remoteAlbumRepository.get(linkedRemoteAlbumId);
       if (linkedAlbum != null) {
-        return linkedAlbum;
+        final requestedName = albumName?.trim();
+        if (requestedName == null || requestedName.isEmpty || requestedName == linkedAlbum.name) {
+          return linkedAlbum;
+        }
+        await _localAlbumRepository.unlinkRemoteAlbum(localAlbum.id);
+      } else {
+        await _localAlbumRepository.unlinkRemoteAlbum(localAlbum.id);
       }
-      await _localAlbumRepository.unlinkRemoteAlbum(localAlbum.id);
     }
 
     final name = (albumName ?? localAlbum.name).trim();

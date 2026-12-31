@@ -1,73 +1,80 @@
 import 'package:immich_mobile/data/server/api_repository.dart';
-import 'package:immich_mobile/domain/models/asset/base_asset.model.dart' hide AssetVisibility;
 import 'package:immich_mobile/models/search/search_filter.model.dart';
+import 'package:immich_mobile/models/search/structured_search_filter.dart';
 import 'package:immich_mobile/utils/option.dart';
 import 'package:openapi/api.dart' hide SearchFilter;
 
+typedef LoadPersonIds = Future<List<String>> Function();
+
 class SearchApiRepository extends ApiRepository {
   final SearchApi _api;
+  final LoadPersonIds? _loadPersonIds;
 
-  const SearchApiRepository(this._api);
+  const SearchApiRepository(this._api, {LoadPersonIds? loadPersonIds}) : _loadPersonIds = loadPersonIds;
 
-  Future<SearchResponseDto?> search(SearchFilter filter, int page) {
-    AssetTypeEnum? type;
-    if (filter.mediaType.index == AssetType.image.index) {
-      type = AssetTypeEnum.IMAGE;
-    } else if (filter.mediaType.index == AssetType.video.index) {
-      type = AssetTypeEnum.VIDEO;
+  Future<SearchResponseDto?> search(SearchFilter filter, String pageToken) async {
+    final isSmart =
+        (filter.context != null && filter.context!.isNotEmpty) ||
+        (filter.assetId != null && filter.assetId!.isNotEmpty);
+
+    if (isSmart && !filter.requiresStructuredFilter) {
+      return _searchSmartFlat(filter, pageToken);
     }
 
-    final tagIds = filter.tags == null
-        ? const Optional<List<String>>.absent()
-        : Optional.present(filter.tags!.map((tag) => tag.id).toList());
-    final albumIds = filter.albums.isEmpty
-        ? const Optional<List<String>>.absent()
-        : Optional.present(filter.albums.map((album) => album.id).toList());
+    final allPersonIds = filter.onlyThisPerson
+        ? await (_loadPersonIds?.call() ?? Future.value(const <String>[]))
+        : const <String>[];
+    final structured = toStructuredSearchFilter(filter, allPersonIds: allPersonIds);
 
-    if ((filter.context != null && filter.context!.isNotEmpty) ||
-        (filter.assetId != null && filter.assetId!.isNotEmpty)) {
+    if (isSmart) {
       return _api.searchSmart(
         SmartSearchDto(
           query: filter.context == null ? const Optional.absent() : Optional.present(filter.context),
           queryAssetId: filter.assetId == null ? const Optional.absent() : Optional.present(filter.assetId),
           language: filter.language == null ? const Optional.absent() : Optional.present(filter.language),
-          country: filter.location.country == null
-              ? const Optional.absent()
-              : Optional.present(filter.location.country),
-          state: filter.location.state == null ? const Optional.absent() : Optional.present(filter.location.state),
-          city: filter.location.city == null ? const Optional.absent() : Optional.present(filter.location.city),
-          make: filter.camera.make == null ? const Optional.absent() : Optional.present(filter.camera.make),
-          model: filter.camera.model == null ? const Optional.absent() : Optional.present(filter.camera.model),
-          takenAfter: filter.date.takenAfter == null
-              ? const Optional.absent()
-              : Optional.present(filter.date.takenAfter),
-          takenBefore: filter.date.takenBefore == null
-              ? const Optional.absent()
-              : Optional.present(filter.date.takenBefore),
-          visibility: Optional.present(filter.display.isArchive ? AssetVisibility.archive : AssetVisibility.timeline),
-          rating: filter.rating.rating.toOptional(),
-          isFavorite: filter.display.isFavorite ? const Optional.present(true) : const Optional.absent(),
-          isNotInAlbum: filter.display.isNotInAlbum ? const Optional.present(true) : const Optional.absent(),
-          personIds: Optional.present(filter.people.map((e) => e.id).toList()),
-          tagIds: tagIds,
-          albumIds: albumIds,
-          type: type == null ? const Optional.absent() : Optional.present(type),
-          page: Optional.present(page),
-          size: const Optional.present(100),
+          filter: Optional.present(structured),
+          albumIds: const Optional.absent(),
+          personIds: const Optional.absent(),
+          tagIds: const Optional.absent(),
+          size: const Optional.present(1000),
         ),
       );
     }
 
     return _api.searchAssets(
       MetadataSearchDto(
-        originalFileName: filter.filename != null && filter.filename!.isNotEmpty
-            ? Optional.present(filter.filename)
-            : const Optional.absent(),
+        filter: Optional.present(structured),
+        cursor: pageToken.isEmpty ? const Optional.absent() : Optional.present(pageToken),
+        albumIds: const Optional.absent(),
+        personIds: const Optional.absent(),
+        tagIds: const Optional.absent(),
+        size: const Optional.present(1000),
+      ),
+    );
+  }
+
+  Future<SearchResponseDto?> _searchSmartFlat(SearchFilter filter, String pageToken) {
+    final page = int.tryParse(pageToken) ?? 1;
+    final type = assetTypeEnum(filter.mediaType);
+    final includedPeople = [
+      for (final selection in filter.people)
+        if (selection.mode == SearchMatchMode.include) selection.person.id,
+    ];
+    final includedAlbums = [
+      for (final selection in filter.albums)
+        if (selection.mode == SearchMatchMode.include) selection.album.id,
+    ];
+    final includedTags = [
+      for (final selection in filter.tags ?? const <SearchTagSelection>{})
+        if (selection.mode == SearchMatchMode.include) selection.tag.id,
+    ];
+
+    return _api.searchSmart(
+      SmartSearchDto(
+        query: filter.context == null ? const Optional.absent() : Optional.present(filter.context),
+        queryAssetId: filter.assetId == null ? const Optional.absent() : Optional.present(filter.assetId),
+        language: filter.language == null ? const Optional.absent() : Optional.present(filter.language),
         country: filter.location.country == null ? const Optional.absent() : Optional.present(filter.location.country),
-        description: filter.description != null && filter.description!.isNotEmpty
-            ? Optional.present(filter.description)
-            : const Optional.absent(),
-        ocr: filter.ocr != null && filter.ocr!.isNotEmpty ? Optional.present(filter.ocr) : const Optional.absent(),
         state: filter.location.state == null ? const Optional.absent() : Optional.present(filter.location.state),
         city: filter.location.city == null ? const Optional.absent() : Optional.present(filter.location.city),
         make: filter.camera.make == null ? const Optional.absent() : Optional.present(filter.camera.make),
@@ -80,12 +87,12 @@ class SearchApiRepository extends ApiRepository {
         rating: filter.rating.rating.toOptional(),
         isFavorite: filter.display.isFavorite ? const Optional.present(true) : const Optional.absent(),
         isNotInAlbum: filter.display.isNotInAlbum ? const Optional.present(true) : const Optional.absent(),
-        personIds: Optional.present(filter.people.map((e) => e.id).toList()),
-        tagIds: tagIds,
-        albumIds: albumIds,
+        personIds: Optional.present(includedPeople),
+        tagIds: filter.tags == null ? const Optional.absent() : Optional.present(includedTags),
+        albumIds: includedAlbums.isEmpty ? const Optional.absent() : Optional.present(includedAlbums),
         type: type == null ? const Optional.absent() : Optional.present(type),
         page: Optional.present(page),
-        size: const Optional.present(1000),
+        size: const Optional.present(100),
       ),
     );
   }

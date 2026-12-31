@@ -17,6 +17,8 @@ import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/services/auth.service.dart';
 import 'package:immich_mobile/services/background_upload.service.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
+import 'package:immich_mobile/services/pu_saved_servers.service.dart';
+import 'package:immich_mobile/services/pu_server_switch.service.dart';
 import 'package:immich_mobile/services/secure_storage.service.dart';
 import 'package:immich_mobile/services/widget.service.dart';
 import 'package:immich_mobile/utils/debug_print.dart';
@@ -135,6 +137,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<bool> saveAuthInfo({required String accessToken}) async {
+    await _ref.read(puServerSwitchServiceProvider).prepareIncomingSessionIfNeeded();
     await Store.put(StoreKey.accessToken, accessToken);
     await _apiService.updateHeaders();
 
@@ -184,6 +187,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       isAdmin: user.isAdmin,
     );
 
+    await PuSavedServersService.recordCurrentSession();
     return true;
   }
 

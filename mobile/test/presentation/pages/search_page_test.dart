@@ -1,7 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/data/store.dart';
+import 'package:immich_mobile/domain/models/person.model.dart';
+import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/presentation/pages/search/search.page.dart';
+import 'package:immich_mobile/presentation/pages/user_selection.page.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
+import 'package:immich_mobile/widgets/search/search_filter/album_picker.dart';
+import 'package:immich_mobile/widgets/search/search_filter/people_picker.dart';
+import 'package:immich_mobile/widgets/search/search_filter/search_i_am_role_picker.dart';
+import 'package:immich_mobile/widgets/search/search_filter/search_shared_with_picker.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../unit/factories/remote_album_factory.dart';
@@ -29,7 +37,10 @@ void main() {
     await tester.pumpTestWidget(
       context,
       const SearchPage(),
-      overrides: [serverInfoProvider.overrideWith((ref) => serverInfo)],
+      overrides: [
+        serverInfoProvider.overrideWith((ref) => serverInfo),
+        Store.people.all().overrideWith((ref) => Stream<List<Person>>.value(const [])),
+      ],
     );
     return serverInfo;
   }
@@ -65,7 +76,57 @@ void main() {
 
     expect(find.text('People'), findsOneWidget);
     expect(find.byKey(const Key('albums_chip')), findsOneWidget);
-    expect(find.text('Display Options', skipOffstage: false), findsOneWidget);
+    expect(find.byKey(const Key('shared_with_chip')), findsOneWidget);
+    expect(find.byKey(const Key('i_am_chip')), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.text('Display Options'),
+      find.byKey(const Key('search_filter_chip_list')),
+      const Offset(-240, 0),
+    );
+    expect(find.text('Display Options'), findsOneWidget);
+  });
+
+  testWidgets('opens the shared with picker with me and people', (tester) async {
+    await tester.pumpTestWidget(
+      context,
+      const SearchPage(),
+      overrides: [
+        serverInfoProvider.overrideWith((ref) => DelayedServerInfoNotifier(context.service.serverInfo)),
+        Store.people.all().overrideWith((ref) => Stream<List<Person>>.value(const [])),
+        usersProvider.overrideWith(
+          (ref) async => [
+            UserDto(
+              id: 'user-papa',
+              name: 'Papa',
+              email: 'papa@example.com',
+              profileChangedAt: DateTime(2024),
+              avatarColor: AvatarColor.primary,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('shared_with_chip')));
+    await tester.tap(find.byKey(const Key('shared_with_chip')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Shared with'), findsWidgets);
+    expect(find.descendant(of: find.byType(SearchSharedWithPicker), matching: find.text('Me')), findsOneWidget);
+    expect(find.text('Papa'), findsOneWidget);
+  });
+
+  testWidgets('opens the I am picker with owner, editor, and viewer', (tester) async {
+    await pumpSearchPage(tester);
+
+    await tester.ensureVisible(find.byKey(const Key('i_am_chip')));
+    await tester.tap(find.byKey(const Key('i_am_chip')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SearchIAmRolePicker), findsOneWidget);
+    expect(find.descendant(of: find.byType(SearchIAmRolePicker), matching: find.text('Owner')), findsOneWidget);
+    expect(find.descendant(of: find.byType(SearchIAmRolePicker), matching: find.text('Editor')), findsOneWidget);
+    expect(find.descendant(of: find.byType(SearchIAmRolePicker), matching: find.text('Viewer')), findsOneWidget);
   });
 
   testWidgets('opens the album picker from the albums chip', (tester) async {
@@ -79,5 +140,20 @@ void main() {
 
     expect(find.text('Select albums'), findsOneWidget);
     expect(find.text('Vacances'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlbumPicker), matching: find.text('Include')), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlbumPicker), matching: find.text('Exclude')), findsOneWidget);
+  });
+
+  testWidgets('opens the people picker with only-this and no-person options', (tester) async {
+    await pumpSearchPage(tester);
+
+    await tester.tap(find.text('People'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Select people'), findsOneWidget);
+    expect(find.descendant(of: find.byType(PeoplePicker), matching: find.text('Include')), findsOneWidget);
+    expect(find.descendant(of: find.byType(PeoplePicker), matching: find.text('Exclude')), findsOneWidget);
+    expect(find.byKey(const Key('only_this_person')), findsOneWidget);
+    expect(find.byKey(const Key('no_people')), findsOneWidget);
   });
 }

@@ -6,12 +6,15 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
+import 'package:immich_mobile/domain/utils/companion_album.dart';
 import 'package:immich_mobile/extensions/asyncvalue_extensions.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/providers/infrastructure/companion_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
+import 'package:immich_mobile/utils/album_access.utils.dart';
 import 'package:immich_mobile/widgets/common/user_circle_avatar.dart';
 
 // TODO: Refactor this provider when we have user provider/service/repository pattern in place
@@ -52,11 +55,26 @@ class UserSelectionPage extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<UserDto>> suggestedShareUsers = ref.watch(usersProvider);
-    final sharedUsers = ref.watch(remoteAlbumSharedUsersProvider(album.id));
+    final selectedRole = useState(AlbumUserRole.editor);
+    final favoritesOnly = useState(false);
+    final currentUser = ref.watch(currentUserProvider);
+    final companionIndex = ref.watch(companionAlbumIndexProvider);
+    final canShareFavoritesOnly = currentUser?.id == album.ownerId && !companionIndex.isCompanion(album.id);
+    final companionId = companionIndex.companionIdOf(album.id);
+    final shareAlbumId = canShareFavoritesOnly && favoritesOnly.value && companionId != null ? companionId : album.id;
+    final sharedUsers = ref.watch(remoteAlbumSharedUsersProvider(shareAlbumId));
     final sharedUsersList = useState<Set<UserDto>>({});
 
     void addNewUsersHandler() {
-      unawaited(context.maybePop(sharedUsersList.value.map((e) => e.id).toList()));
+      unawaited(
+        context.maybePop(
+          AlbumShareInvite(
+            userIds: sharedUsersList.value.map((e) => e.id).toList(),
+            role: selectedRole.value,
+            favoritesOnly: canShareFavoritesOnly && favoritesOnly.value,
+          ),
+        ),
+      );
     }
 
     Widget buildTileIcon(UserDto user) {
@@ -84,6 +102,57 @@ class UserSelectionPage extends HookConsumerWidget {
       return ListView(
         children: [
           Wrap(children: [...usersChip]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              context.t.role,
+              style: const TextStyle(fontSize: 14, color: Colors.grey, fontWeight: FontWeight.bold),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: SegmentedButton<AlbumUserRole>(
+              segments: [
+                ButtonSegment(
+                  value: AlbumUserRole.editor,
+                  label: Text(albumUserRoleLabel(context.t, AlbumUserRole.editor)),
+                ),
+                ButtonSegment(
+                  value: AlbumUserRole.viewer,
+                  label: Text(albumUserRoleLabel(context.t, AlbumUserRole.viewer)),
+                ),
+              ],
+              selected: {selectedRole.value},
+              onSelectionChanged: (selection) => selectedRole.value = selection.first,
+            ),
+          ),
+          if (canShareFavoritesOnly) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Text(
+                context.t.album_share_scope,
+                style: const TextStyle(fontSize: 14, color: Colors.grey, fontWeight: FontWeight.bold),
+              ),
+            ),
+            RadioGroup<bool>(
+              groupValue: favoritesOnly.value,
+              onChanged: (value) => favoritesOnly.value = value ?? false,
+              child: Column(
+                children: [
+                  RadioListTile<bool>(
+                    value: false,
+                    title: Text(context.t.album_share_all),
+                    subtitle: Text(context.t.album_share_all_description),
+                  ),
+                  RadioListTile<bool>(
+                    value: true,
+                    title: Text(context.t.album_share_favorites_only),
+                    subtitle: Text(context.t.album_share_favorites_only_description),
+                  ),
+                ],
+              ),
+            ),
+          ],
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: Text(

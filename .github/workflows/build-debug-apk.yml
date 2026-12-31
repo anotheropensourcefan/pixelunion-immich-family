@@ -1,10 +1,10 @@
 name: Build debug APK
 
-# Every commit builds a sideloadable debug APK and bumps the mobile minor
-# version (3.4.3 -> 3.5.0). The version bump is committed back with [skip ci]
-# so that commit does not start another build. The debug build uses the
-# Android debug keystore. The installed app is labeled PixelUnion-Debug and
-# uses applicationId app.pixelunion.immich.debug.
+# Every commit builds a sideloadable debug APK and bumps the family version
+# (3.4.3-pu4-f1 -> 3.4.3-pu4-f2) and versionCode. The version bump is committed
+# back with [skip ci] so that commit does not start another build. The debug
+# build uses the Android debug keystore. The installed app is labeled
+# PixelUnion Family Debug and uses applicationId app.pixelunion.family.debug.
 on:
   workflow_dispatch:
   push:
@@ -38,10 +38,10 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: git pull --ff-only origin "${BRANCH}"
 
-      - name: Bump mobile minor version
+      - name: Bump family version
         id: bump
         run: |
-          python3 .github/scripts/bump-mobile-minor.py | tee /tmp/bump.out
+          python3 .github/scripts/bump-mobile-family.py | tee /tmp/bump.out
           cat /tmp/bump.out >> "$GITHUB_OUTPUT"
 
       - name: Setup Mise

@@ -2,9 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_apply.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_review.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 void main() {
+  setUpAll(() async {
+    await initializeDateFormatting('en');
+  });
+
   const compact = FilenameDatePattern(
     id: 'compact-ymd',
     label: 'YYYYMMDD',
@@ -22,7 +28,12 @@ void main() {
 
   test('detects mixed patterns in one library', () {
     final assets = [
-      FilenameDateAsset(id: '1', name: '20261218 photo de mamie.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true),
+      FilenameDateAsset(
+        id: '1',
+        name: '20261218 photo de mamie.jpg',
+        createdAt: DateTime(2020, 1, 1, 8),
+        isRemote: true,
+      ),
       FilenameDateAsset(id: '2', name: 'IMG_20240102_153045.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true),
       FilenameDateAsset(id: '3', name: 'holiday.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true),
     ];
@@ -61,6 +72,119 @@ void main() {
     ];
     final result = scanFilenameDates(assets, builtinFilenameDatePatterns);
     expect(result.groups.single.pendingCandidates, isEmpty);
+    expect(filenameDatePendingMatchLines(result.groups.single), isEmpty);
+  });
+
+  test('does not skip when the existing date is missing', () {
+    final assets = [
+      const FilenameDateAsset(id: '1', name: '20261218 photo de mamie.jpg', createdAt: null, isRemote: true),
+    ];
+    final result = scanFilenameDates(assets, builtinFilenameDatePatterns);
+    expect(result.groups.single.pendingCandidates, hasLength(1));
+  });
+
+  test('uses localDateTime calendar date when deciding to skip', () {
+    final alreadyCorrect = scanFilenameDates([
+      FilenameDateAsset(
+        id: '1',
+        name: '20261218 photo de mamie.jpg',
+        createdAt: DateTime(2020, 1, 1, 8),
+        localDateTime: DateTime(2026, 12, 18, 10),
+        isRemote: true,
+      ),
+    ], builtinFilenameDatePatterns);
+    expect(alreadyCorrect.groups.single.pendingCandidates, isEmpty);
+
+    final needsChange = scanFilenameDates([
+      FilenameDateAsset(
+        id: '2',
+        name: '20261218 photo de mamie.jpg',
+        createdAt: DateTime(2026, 12, 18, 9, 30),
+        localDateTime: DateTime(2020, 1, 1, 8),
+        isRemote: true,
+      ),
+    ], builtinFilenameDatePatterns);
+    expect(needsChange.groups.single.pendingCandidates, hasLength(1));
+  });
+
+  test('compares dateTimeOriginal using its timezone offset', () {
+    final result = scanFilenameDates([
+      FilenameDateAsset(
+        id: '1',
+        name: '20261218 photo de mamie.jpg',
+        createdAt: DateTime.utc(2020, 1, 1),
+        dateTimeOriginal: DateTime.utc(2026, 12, 17, 23, 30),
+        timeZone: 'UTC+01:00',
+        isRemote: true,
+      ),
+    ], builtinFilenameDatePatterns);
+    expect(result.groups.single.pendingCandidates, isEmpty);
+  });
+
+  test('lists every pending filename to proposed date without truncation', () {
+    final assets = [
+      for (var i = 0; i < 35; i++)
+        FilenameDateAsset(id: '$i', name: '20261218 photo $i.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true),
+    ];
+    final result = scanFilenameDates(assets, [compact]);
+    final lines = filenameDatePendingMatchLines(result.groups.single);
+    expect(lines, hasLength(35));
+    expect(lines.map((line) => line.filename), assets.map((asset) => asset.name));
+    expect(lines.every((line) => line.proposedDate.startsWith('2026-12-18')), isTrue);
+    expect(lines.first.summary, '${assets.first.name} -> ${lines.first.proposedDate}');
+  });
+
+  test('lists every filename to proposed date inside a pattern without truncation', () {
+    final assets = [
+      FilenameDateAsset(
+        id: 'keep',
+        name: '20261218 already.jpg',
+        createdAt: DateTime(2026, 12, 18, 9, 30),
+        isRemote: true,
+      ),
+      for (var i = 0; i < 35; i++)
+        FilenameDateAsset(id: '$i', name: '20261218 photo $i.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true),
+    ];
+    final result = scanFilenameDates(assets, [compact]);
+    final group = result.groups.single;
+    final lines = filenameDateMatchLines(group);
+    expect(group.pendingCandidates, hasLength(35));
+    expect(lines, hasLength(36));
+    expect(lines.map((line) => line.filename), assets.map((asset) => asset.name));
+    expect(lines.first.skipped, isTrue);
+    expect(lines.skip(1).every((line) => !line.skipped), isTrue);
+    expect(lines.every((line) => line.proposedDate.startsWith('2026-12-18')), isTrue);
+  });
+
+  test('pattern overview counts stay available without building match lines', () {
+    final assets = [
+      FilenameDateAsset(
+        id: 'keep',
+        name: '20261218 already.jpg',
+        createdAt: DateTime(2026, 12, 18, 9, 30),
+        isRemote: true,
+      ),
+      FilenameDateAsset(id: 'fix', name: '20261218 change.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true),
+    ];
+    final group = scanFilenameDates(assets, [compact]).groups.single;
+    expect(group.candidates, hasLength(2));
+    expect(group.pendingCandidates, hasLength(1));
+  });
+
+  test('accepted updates skip photos whose date already matches', () {
+    final assets = [
+      FilenameDateAsset(
+        id: 'keep',
+        name: '20261218 already.jpg',
+        createdAt: DateTime(2026, 12, 18, 9, 30),
+        isRemote: true,
+      ),
+      FilenameDateAsset(id: 'fix', name: '20261218 change.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true),
+    ];
+    final result = scanFilenameDates(assets, [compact]);
+    final accepted = result.groups.single.copyWith(decision: FilenameDatePatternDecision.accepted);
+    final updates = collectAcceptedFilenameDateUpdates([accepted]);
+    expect(updates.map((item) => item.assetId), ['fix']);
   });
 
   test('uses filename time when present and keeps current time of day otherwise', () {
@@ -70,10 +194,7 @@ void main() {
     expect(proposeFilenameDateTime(timed!, DateTime(2020, 1, 1, 8, 15, 22)), DateTime(2026, 12, 18, 9, 15, 30));
 
     final compactMatch = matchFilenameDate('20261218 photo de mamie.jpg', compact);
-    expect(
-      proposeFilenameDateTime(compactMatch!, DateTime(2020, 1, 1, 8, 15, 22)),
-      DateTime(2026, 12, 18, 8, 15, 22),
-    );
+    expect(proposeFilenameDateTime(compactMatch!, DateTime(2020, 1, 1, 8, 15, 22)), DateTime(2026, 12, 18, 8, 15, 22));
   });
 
   test('matches ISO, WhatsApp, and day-first names as separate patterns', () {

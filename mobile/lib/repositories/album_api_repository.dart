@@ -5,6 +5,8 @@ import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/repositories/api.repository.dart';
 // ignore: import_rule_openapi
 import 'package:openapi/api.dart' hide AlbumUserRole;
+// ignore: import_rule_openapi
+import 'package:openapi/api.dart' as api show AlbumUserRole;
 
 final albumApiRepositoryProvider = Provider((ref) => AlbumApiRepository(ref.watch(apiServiceProvider).albumsApi));
 
@@ -107,14 +109,26 @@ class AlbumApiRepository extends ApiRepository {
     return _api.deleteAlbum(albumId);
   }
 
-  Future<void> addUsers(String albumId, Iterable<String> userIds) async {
-    final albumUsers = userIds.map((userId) => AlbumUserAddDto(userId: userId)).toList();
+  Future<void> addUsers(String albumId, Iterable<String> userIds, {AlbumUserRole role = AlbumUserRole.editor}) async {
+    final albumUsers = userIds
+        .map((userId) => AlbumUserAddDto(userId: userId, role: Optional.present(_toApiRole(role))))
+        .toList();
     await checkNull(_api.addUsersToAlbum(albumId, AddUsersDto(albumUsers: albumUsers)));
+  }
+
+  Future<void> updateUserRole(String albumId, {required String userId, required AlbumUserRole role}) {
+    return _api.updateAlbumUser(albumId, userId, UpdateAlbumUserDto(role: _toApiRole(role)));
   }
 
   Future<void> removeUser(String albumId, {required String userId}) async {
     await _api.removeUserFromAlbum(albumId, userId);
   }
+
+  api.AlbumUserRole _toApiRole(AlbumUserRole role) => switch (role) {
+    AlbumUserRole.editor => api.AlbumUserRole.editor,
+    AlbumUserRole.viewer => api.AlbumUserRole.viewer,
+    AlbumUserRole.owner => api.AlbumUserRole.owner,
+  };
 
   Future<bool> setActivityStatus(String albumId, bool isEnabled) async {
     final response = await checkNull(

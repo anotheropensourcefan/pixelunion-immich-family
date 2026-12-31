@@ -94,4 +94,20 @@ void main() {
 
     expect(await headerForEachAsset(GroupAssetsBy.month), [('may', '2024-05'), ('april', '2024-04')]);
   });
+
+  test('year grouping keeps every asset under its own year header', () async {
+    await addRemote('next-year', createdAt: DateTime.utc(2024, 12, 31, 23), localDateTime: DateTime.utc(2025, 1, 1, 8));
+    await addRemote('this-year', createdAt: DateTime.utc(2025, 1, 1, 1), localDateTime: DateTime.utc(2024, 12, 31, 20));
+    await addRemote(
+      'same-year',
+      createdAt: DateTime.utc(2024, 6, 15, 12),
+      localDateTime: DateTime.utc(2024, 6, 15, 12),
+    );
+
+    expect(await headerForEachAsset(GroupAssetsBy.year), [
+      ('next-year', '2025'),
+      ('this-year', '2024'),
+      ('same-year', '2024'),
+    ]);
+  });
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:immich_mobile/domain/models/album/album.model.dart';
+import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/widgets/search/search_filter/album_picker.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -19,7 +19,7 @@ void main() {
     final famille = RemoteAlbumFactory.create(id: 'album-2', name: 'Famille', assetCount: 2);
     when(context.service.album.getAll).thenAnswer((_) async => [vacances, famille]);
 
-    var selected = <RemoteAlbum>{};
+    var selected = <SearchAlbumSelection>{};
     await tester.pumpTestWidget(
       context,
       SizedBox(height: 600, child: AlbumPicker(onSelect: (value) => selected = value)),
@@ -33,7 +33,7 @@ void main() {
     await tester.tap(find.text('Famille'));
     await tester.pump();
 
-    expect(selected.map((album) => album.id), unorderedEquals(['album-1', 'album-2']));
+    expect(selected.map((selection) => selection.album.id), unorderedEquals(['album-1', 'album-2']));
   });
 
   testWidgets('filters the album list by name', (tester) async {

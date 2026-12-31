@@ -28,6 +28,7 @@ import 'package:immich_mobile/providers/websocket.provider.dart';
 import 'package:immich_mobile/repositories/permission.repository.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/pu_login.service.dart';
+import 'package:immich_mobile/services/pu_server_switch.service.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
 import 'package:immich_mobile/utils/provider_utils.dart';
 import 'package:immich_mobile/utils/semver.dart';
@@ -47,8 +48,19 @@ class LoginForm extends HookConsumerWidget {
   final bool manual;
   final VoidCallback onShowManual;
   final VoidCallback onExitManual;
+  final String? targetHost;
+  final bool switchLogin;
+  final VoidCallback? onCancelSwitch;
 
-  LoginForm({super.key, required this.manual, required this.onShowManual, required this.onExitManual});
+  LoginForm({
+    super.key,
+    required this.manual,
+    required this.onShowManual,
+    required this.onExitManual,
+    this.targetHost,
+    this.switchLogin = false,
+    this.onCancelSwitch,
+  });
 
   static const _registerUrl =
       'https://portal.pixelunion.eu/order/login?plan_id=price_1RH5X5KuddcDSdPSym06PHoc&flow=register';
@@ -199,6 +211,13 @@ class LoginForm extends HookConsumerWidget {
     }
 
     useEffect(() {
+      final requestedHost = targetHost?.trim();
+      if (requestedHost != null && requestedHost.isNotEmpty) {
+        final host = requestedHost.replaceFirst(RegExp(r'^https://'), '').replaceFirst('.pixelunion.eu', '');
+        serverEndpointController.text = host;
+        return null;
+      }
+
       final serverUrl = getServerUrl();
       if (serverUrl != null) {
         final uri = Uri.tryParse(serverUrl);
@@ -214,7 +233,7 @@ class LoginForm extends HookConsumerWidget {
         }
       }
       return null;
-    }, []);
+    }, [targetHost]);
 
     void populateTestLoginInfo() {
       emailController.text = 'demo@immich.app';
@@ -296,6 +315,9 @@ class LoginForm extends HookConsumerWidget {
     bool isSyncRemoteDeletionsMode() => Platform.isAndroid && Store.get(StoreKey.manageLocalMediaAndroid, false);
 
     Future<void> finishLogin() async {
+      if (switchLogin) {
+        ref.read(puServerSwitchServiceProvider).completeSwitchLogin();
+      }
       await ref.read(galleryPermissionNotifier.notifier).requestGalleryPermission();
       if (isSyncRemoteDeletionsMode()) {
         await getManageMediaPermission();
@@ -589,6 +611,14 @@ class LoginForm extends HookConsumerWidget {
               }
             },
           ),
+          if (onCancelSwitch != null) ...[
+            const SizedBox(height: 10),
+            ImmichTextButton(
+              labelText: context.t.cancel,
+              variant: ImmichVariant.ghost,
+              onPressed: () => onCancelSwitch!(),
+            ),
+          ],
         ],
       );
     }
@@ -641,10 +671,10 @@ class LoginForm extends HookConsumerWidget {
                   ),
                 ),
                 ImmichTextButton(
-                  labelText: context.t.back,
+                  labelText: switchLogin ? context.t.cancel : context.t.back,
                   icon: Icons.arrow_back,
                   variant: ImmichVariant.ghost,
-                  onPressed: onExitManual,
+                  onPressed: onCancelSwitch ?? onExitManual,
                 ),
                 const SizedBox(height: 200),
                 ImmichTextButton(

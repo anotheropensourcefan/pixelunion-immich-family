@@ -18,6 +18,7 @@ import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
 import 'package:immich_mobile/utils/people.utils.dart';
+import 'package:immich_mobile/utils/person_avatar.dart';
 import 'package:immich_mobile/widgets/common/person_sliver_app_bar.dart';
 
 @RoutePage()
@@ -42,11 +43,20 @@ class _PersonPageState extends ConsumerState<PersonPage> {
   Person get _currentPerson => ref.read(Store.people.byId(_person.id)).valueOrNull ?? _person;
 
   Future<void> handleEditName(BuildContext context) async {
-    final newName = await showNameEditModal(context, _currentPerson);
+    final outcome = await showNameEditModal(context, _currentPerson);
+    if (outcome == null || !mounted) {
+      return;
+    }
 
-    if (newName != null && newName.isNotEmpty) {
+    final merged = outcome.mergedInto;
+    if (merged != null && merged.id != _person.id) {
+      await this.context.replaceRoute(PersonRoute(person: merged));
+      return;
+    }
+
+    if (outcome.name.isNotEmpty) {
       setState(() {
-        _person = _currentPerson.copyWith(name: newName);
+        _person = _currentPerson.copyWith(name: outcome.name);
       });
     }
   }
@@ -63,14 +73,14 @@ class _PersonPageState extends ConsumerState<PersonPage> {
 
   Future<void> handleSelectFeaturedPhoto(BuildContext context) async {
     final asset = await context.pushRoute<BaseAsset>(PersonFeaturedPhotoRoute(person: _currentPerson));
-    final assetId = asset?.remoteId ?? asset?.id;
+    final assetId = featuredPhotoAssetId(remoteId: asset?.remoteId);
     if (assetId == null || !mounted) {
       return;
     }
 
     try {
       final updated = await ref.read(Store.people).updateFeatureFace(_currentPerson.id, assetId);
-      unawaited(ref.read(syncStreamServiceProvider).sync());
+      unawaited(_syncAfterFeaturedPhoto());
       if (!mounted) {
         return;
       }
@@ -80,6 +90,14 @@ class _PersonPageState extends ConsumerState<PersonPage> {
       ref.read(toastServiceProvider).success(this.context.t.feature_photo_updated);
     } catch (error, stack) {
       handleError(error, stack: stack, description: 'Failed to set featured photo');
+    }
+  }
+
+  Future<void> _syncAfterFeaturedPhoto() async {
+    try {
+      await ref.read(syncStreamServiceProvider).sync();
+    } catch (_) {
+      // The featured photo is already saved; a later sync will refresh people.
     }
   }
 

@@ -26,6 +26,13 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
     return row?.toDto();
   }
 
+  /// Visible people that already have a name, including those below the face-count threshold.
+  Future<List<Person>> getVisibleNamed() async {
+    final query = _db.select(_db.personEntity)..where((row) => row.isHidden.equals(false) & row.name.equals('').not());
+    final rows = await query.get();
+    return rows.map((row) => row.toDto()).toList();
+  }
+
   /// The people associated with a given [assetId]
   Stream<List<Person>> watchPeopleForAsset(String assetId) {
     // An asset can have multiple face records for the same person (e.g., metadata
@@ -43,6 +50,23 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
       ..where((row) => row.id.isInQuery(faceQuery) & row.isHidden.equals(false));
 
     return query.map((row) => row.toDto()).watch();
+  }
+
+  /// Snapshot of [watchPeopleForAsset] for one-shot UI such as the profile-picture picker.
+  Future<List<Person>> getPeopleForAsset(String assetId) async {
+    final faceQuery = _db.assetFaceEntity.selectOnly()
+      ..addColumns([_db.assetFaceEntity.personId])
+      ..where(
+        _db.assetFaceEntity.assetId.equals(assetId) &
+            _db.assetFaceEntity.isVisible.equals(true) &
+            _db.assetFaceEntity.deletedAt.isNull(),
+      );
+
+    final query = _db.select(_db.personEntity)
+      ..where((row) => row.id.isInQuery(faceQuery) & row.isHidden.equals(false));
+
+    final rows = await query.get();
+    return rows.map((row) => row.toDto()).toList();
   }
 
   /// All known people with a known associated face and asset

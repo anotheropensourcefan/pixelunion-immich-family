@@ -41,6 +41,7 @@ class GroupSettings extends HookConsumerWidget {
               value: GroupAssetsBy.day,
             ),
             SettingsRadioGroup(title: context.t.month, value: GroupAssetsBy.month),
+            SettingsRadioGroup(title: context.t.year, value: GroupAssetsBy.year),
           ],
           groupBy: groupBy.value,
           onRadioChanged: changeGroupValue,

@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/asset_share_overlay.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/remote_album.repository.dart';
 import 'package:immich_mobile/models/albums/album_search.model.dart';
@@ -29,7 +30,18 @@ class RemoteAlbumService {
   final AlbumApiRepository _albumApiRepository;
   final ForegroundUploadService _uploadService;
 
-  const RemoteAlbumService(this._repository, this._albumApiRepository, this._uploadService);
+  /// Called after album membership changes so companion albums can resync.
+  Future<void> Function(String albumId)? onAssetsChanged;
+
+  RemoteAlbumService(this._repository, this._albumApiRepository, this._uploadService);
+
+  Future<void> _notifyAssetsChanged(String albumId) async {
+    final callback = onAssetsChanged;
+    if (callback == null) {
+      return;
+    }
+    await callback(albumId);
+  }
 
   /// Categorizes a heterogeneous asset selection into already-on-server IDs
   /// and local assets that still need to be uploaded.
@@ -122,6 +134,7 @@ class RemoteAlbumService {
             filtered = filtered.where((album) => access.containsUser(album.id, sharedWithUserId)).toList();
           }
         case QuickFilterMode.all:
+        case QuickFilterMode.autoAlbums:
           break;
       }
     }
@@ -183,6 +196,21 @@ class RemoteAlbumService {
     return _repository.getAlbumMembers(albumId);
   }
 
+  Future<Map<String, List<AlbumMember>>> getAlbumMembersByAlbumId({List<String>? albumIds}) {
+    return _repository.getAlbumMembersByAlbumId(albumIds: albumIds);
+  }
+
+  /// People and shared-album names for a remote asset, from local Drift data.
+  Future<AssetShareOverlay> getAssetShareOverlay(String assetId) async {
+    final albums = await getAlbumsContainingAsset(assetId);
+    if (albums.isEmpty) {
+      return AssetShareOverlay.empty;
+    }
+
+    final membersByAlbumId = await getAlbumMembersByAlbumId(albumIds: [for (final album in albums) album.id]);
+    return buildAssetShareOverlay(albums: albums, membersByAlbumId: membersByAlbumId);
+  }
+
   Future<AlbumAccessIndex> getAlbumAccessIndex() async {
     return AlbumAccessIndex(await _repository.getAlbumMembersByAlbumId());
   }
@@ -199,6 +227,9 @@ class RemoteAlbumService {
     final album = await _albumApiRepository.addAssets(albumId, assetIds);
 
     await _repository.addAssets(albumId, album.added);
+    if (album.added.isNotEmpty) {
+      await _notifyAssetsChanged(albumId);
+    }
 
     return (added: album.added.length, failed: album.failed.length);
   }
@@ -303,6 +334,7 @@ class RemoteAlbumService {
 
     await _repository.upsertRemoteAssetStub(remoteId: remoteId, ownerId: uploader.id, source: source);
     await _repository.addAssets(albumId, result.added);
+    await _notifyAssetsChanged(albumId);
     return result.added.length;
   }
 
@@ -312,10 +344,20 @@ class RemoteAlbumService {
     await _repository.deleteAlbum(albumId);
   }
 
-  Future<void> addUsers({required String albumId, required List<String> userIds}) async {
-    await _albumApiRepository.addUsers(albumId, userIds);
+  Future<void> addUsers({
+    required String albumId,
+    required List<String> userIds,
+    AlbumUserRole role = AlbumUserRole.editor,
+  }) async {
+    await _albumApiRepository.addUsers(albumId, userIds, role: role);
 
-    return _repository.addUsers(albumId, userIds);
+    return _repository.addUsers(albumId, userIds, role: role);
+  }
+
+  Future<void> updateUserRole(String albumId, {required String userId, required AlbumUserRole role}) async {
+    await _albumApiRepository.updateUserRole(albumId, userId: userId, role: role);
+
+    return _repository.updateUserRole(albumId, userId: userId, role: role);
   }
 
   Future<void> removeUser(String albumId, {required String userId}) async {
@@ -365,6 +407,9 @@ class RemoteAlbumService {
   Future<int> removeAssets({required String albumId, required List<String> assetIds}) async {
     final result = await _albumApiRepository.removeAssets(albumId, assetIds);
     await _repository.removeAssets(albumId, result.removed);
+    if (result.removed.isNotEmpty) {
+      await _notifyAssetsChanged(albumId);
+    }
     return result.removed.length;
   }
 }

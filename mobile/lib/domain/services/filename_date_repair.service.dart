@@ -6,6 +6,7 @@ import 'package:immich_mobile/domain/filename_date/filename_date_apply.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
+import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/asset.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
@@ -26,9 +27,7 @@ class FilenameDateRepairService {
     final custom = patterns.where((pattern) => !pattern.builtin).toList(growable: false);
     return Store.put(
       StoreKey.filenameDateCustomPatterns,
-      jsonEncode(
-        custom.map((pattern) => {'id': pattern.id, 'label': pattern.label, 'regex': pattern.regex}).toList(),
-      ),
+      jsonEncode(custom.map((pattern) => {'id': pattern.id, 'label': pattern.label, 'regex': pattern.regex}).toList()),
     );
   }
 
@@ -38,14 +37,24 @@ class FilenameDateRepairService {
   }
 
   Future<List<FilenameDateAsset>> loadOwnedAssets(String userId) async {
-    final remoteRows = await (_db.remoteAssetEntity.select()
-          ..where((row) => row.ownerId.equals(userId) & row.deletedAt.isNull()))
-        .get();
+    final remoteRows =
+        await (_db.remoteAssetEntity.select()..where((row) => row.ownerId.equals(userId) & row.deletedAt.isNull()))
+            .get();
 
     final uploadedChecksums = remoteRows.map((row) => row.checksum).toSet();
-    final assets = remoteRows
-        .map((row) => FilenameDateAsset(id: row.id, name: row.name, createdAt: row.createdAt, isRemote: true))
-        .toList();
+    final exifByAssetId = {for (final row in await _db.remoteExifEntity.select().get()) row.assetId: row};
+    final assets = remoteRows.map((row) {
+      final exif = exifByAssetId[row.id];
+      return FilenameDateAsset(
+        id: row.id,
+        name: row.name,
+        createdAt: row.createdAt,
+        localDateTime: row.localDateTime,
+        dateTimeOriginal: exif?.dateTimeOriginal,
+        timeZone: exif?.timeZone,
+        isRemote: true,
+      );
+    }).toList();
 
     final localRows = await _db.localAssetEntity.select().get();
     for (final row in localRows) {
@@ -56,6 +65,25 @@ class FilenameDateRepairService {
     }
 
     return assets;
+  }
+
+  Future<List<BaseAsset>> loadPreviewAssets(List<FilenameDateAsset> assets) async {
+    final preview = <BaseAsset>[];
+    for (final asset in assets) {
+      if (asset.isRemote) {
+        final remote = await _db.remoteAssetRepository.get(asset.id);
+        if (remote != null) {
+          preview.add(remote);
+        }
+        continue;
+      }
+
+      final local = await _db.localAssetRepository.getById(asset.id);
+      if (local != null) {
+        preview.add(local);
+      }
+    }
+    return preview;
   }
 
   Future<int> apply(List<FilenameDatePatternGroup> groups) async {

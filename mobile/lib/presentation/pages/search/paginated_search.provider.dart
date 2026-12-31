@@ -27,10 +27,10 @@ class SearchFilterProvider extends Notifier<SearchFilter?> {
 
 class SearchState {
   final List<BaseAsset> assets;
-  final int? nextPage;
+  final String? nextPage;
   final bool isLoading;
 
-  const SearchState({this.assets = const [], this.nextPage = 1, this.isLoading = false});
+  const SearchState({this.assets = const [], this.nextPage = '', this.isLoading = false});
 }
 
 final paginatedSearchProvider = StateNotifierProvider<PaginatedSearchNotifier, SearchState>(
@@ -44,7 +44,7 @@ class PaginatedSearchNotifier extends StateNotifier<SearchState> {
 
   StreamSubscription<Set<String>>? _deletedIdsSubscription;
   List<BaseAsset> _results = const [];
-  int? _nextPage = 1;
+  String? _nextPage = '';
   SearchFilter? _filter;
   Completer<void>? _loadCompleter;
 
@@ -112,7 +112,7 @@ class PaginatedSearchNotifier extends StateNotifier<SearchState> {
     unawaited(_deletedIdsSubscription?.cancel());
     _deletedIdsSubscription = null;
     _results = const [];
-    _nextPage = 1;
+    _nextPage = '';
     _filter = null;
     _emit(const {});
   }

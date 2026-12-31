@@ -51,6 +51,7 @@ class FolderAlbumService {
     required LocalAlbum localAlbum,
     required UserDto owner,
     String? albumName,
+    String? targetAlbumId,
     Completer<void>? cancelToken,
     UploadCallbacks uploadCallbacks = const UploadCallbacks(),
     void Function(FolderAlbumPhase phase)? onPhase,
@@ -64,15 +65,30 @@ class FolderAlbumService {
 
     onPhase?.call(FolderAlbumPhase.creating);
     final currentAlbum = await _localAlbumRepository.getById(localAlbum.id) ?? localAlbum;
+    final previousLinkedId = currentAlbum.linkedRemoteAlbumId;
     final name = (albumName ?? currentAlbum.name).trim();
-    if (name.isEmpty) {
+    if (targetAlbumId == null && name.isEmpty) {
       throw ArgumentError('Album name cannot be empty');
     }
 
-    final remoteAlbum = await _syncLinkedAlbumService.ensureLinkedRemoteAlbum(currentAlbum, owner, albumName: name);
+    final remoteAlbum = await _syncLinkedAlbumService.ensureLinkedRemoteAlbum(
+      currentAlbum,
+      owner,
+      albumName: name.isEmpty ? currentAlbum.name : name,
+      targetAlbumId: targetAlbumId,
+    );
     final assets = await _localAlbumRepository.getAssetsWithRemoteIds(currentAlbum.id, owner.id);
+
+    if (previousLinkedId != null && previousLinkedId != remoteAlbum.id) {
+      await _moveFolderAssets(fromAlbumId: previousLinkedId, toAlbumId: remoteAlbum.id, assets: assets);
+    }
+
     if (assets.isEmpty) {
       return FolderAlbumResult(album: remoteAlbum, addedCount: 0, localAssetCount: 0);
+    }
+
+    if (cancelToken?.isCompleted ?? false) {
+      throw const FolderAlbumCancelled();
     }
 
     onPhase?.call(FolderAlbumPhase.uploading);
@@ -84,8 +100,29 @@ class FolderAlbumService {
       cancelToken: cancelToken,
     );
 
+    if (cancelToken?.isCompleted ?? false) {
+      throw const FolderAlbumCancelled();
+    }
+
     final refreshed = await _remoteAlbumService.get(remoteAlbum.id) ?? remoteAlbum;
     return FolderAlbumResult(album: refreshed, addedCount: addedCount, localAssetCount: assets.length);
+  }
+
+  Future<void> _moveFolderAssets({
+    required String fromAlbumId,
+    required String toAlbumId,
+    required List<LocalAsset> assets,
+  }) async {
+    final remoteIds = [
+      for (final asset in assets)
+        if (asset.remoteId != null) asset.remoteId!,
+    ];
+    if (remoteIds.isEmpty) {
+      return;
+    }
+
+    await _remoteAlbumService.addAssets(albumId: toAlbumId, assetIds: remoteIds);
+    await _remoteAlbumService.removeAssets(albumId: fromAlbumId, assetIds: remoteIds);
   }
 
   Future<void> _hashAlbumAssets(LocalAlbum album, {Completer<void>? cancelToken}) async {

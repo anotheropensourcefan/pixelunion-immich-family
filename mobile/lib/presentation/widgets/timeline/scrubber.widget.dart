@@ -63,7 +63,8 @@ List<_Segment> _buildSegments({required List<Segment> layoutSegments, required d
     return [];
   }
 
-  final formatter = DateFormat.yMMM(resolvedDateTimeLocale());
+  final monthFormatter = DateFormat.yMMM(resolvedDateTimeLocale());
+  final yearFormatter = DateFormat.y(resolvedDateTimeLocale());
   DateTime? lastDate;
   double lastOffset = -offsetThreshold;
   for (final layoutSegment in layoutSegments) {
@@ -71,7 +72,7 @@ List<_Segment> _buildSegments({required List<Segment> layoutSegments, required d
     final startOffset = scrollPercentage * timelineHeight;
 
     final date = (layoutSegment.bucket as TimeBucket).date;
-    final label = formatter.format(date);
+    final label = layoutSegment.header == HeaderType.year ? yearFormatter.format(date) : monthFormatter.format(date);
 
     final showSegment = lastOffset + offsetThreshold <= startOffset && (lastDate == null || date.year != lastDate.year);
 

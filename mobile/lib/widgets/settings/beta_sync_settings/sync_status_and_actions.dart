@@ -162,7 +162,7 @@ class _SyncStatusAndActionsState extends ConsumerState<SyncStatusAndActions> {
                     }
                     rethrow;
                   }
-                  unawaited(router.replaceAll([const LoginRoute()]));
+                  unawaited(router.replaceAll([LoginRoute()]));
                 },
                 child: Text(context.t.confirm, style: TextStyle(color: context.colorScheme.error)),
               ),

@@ -9,11 +9,10 @@ import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
-import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
+import 'package:immich_mobile/presentation/widgets/people/person_circle_avatar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_edit_name_modal.widget.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
-import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:immich_mobile/utils/people.utils.dart';
 
 class PeopleDetails extends ConsumerWidget {
@@ -117,12 +116,7 @@ class _Avatar extends StatelessWidget {
                   shape: CircleBorder(side: BorderSide(color: context.primaryColor.withAlpha(50), width: 1.0)),
                   shadowColor: context.colorScheme.shadow,
                   elevation: 3,
-                  child: CircleAvatar(
-                    maxRadius: imageSize / 2,
-                    backgroundImage: RemoteImageProvider(
-                      url: getFaceThumbnailUrl(person.id, updatedAt: person.updatedAt),
-                    ),
-                  ),
+                  child: PersonCircleAvatar(person: person, maxRadius: imageSize / 2),
                 ),
               ),
             ),

@@ -36,7 +36,12 @@ void main() {
     await context.dispose();
   });
 
-  Future<void> pumpLoginForm(WidgetTester tester, {required bool manual}) async {
+  Future<void> pumpLoginForm(
+    WidgetTester tester, {
+    required bool manual,
+    String? targetHost,
+    bool switchLogin = false,
+  }) async {
     // The login form needs a tall surface; its logo animation never settles.
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -55,7 +60,14 @@ void main() {
 
     await tester.pumpTestWidget(
       context,
-      LoginForm(manual: manual, onShowManual: () => showManualCalls++, onExitManual: () => exitManualCalls++),
+      LoginForm(
+        manual: manual,
+        onShowManual: () => showManualCalls++,
+        onExitManual: () => exitManualCalls++,
+        targetHost: targetHost,
+        switchLogin: switchLogin,
+        onCancelSwitch: switchLogin ? () => exitManualCalls++ : null,
+      ),
       overrides: [
         oAuthServiceProvider.overrideWithValue(oAuthService),
         authProvider.overrideWith(
@@ -138,6 +150,15 @@ void main() {
       await pumpLoginForm(tester, manual: true);
 
       expect(find.text('photos'), findsNothing);
+    });
+
+    testWidgets('prefills the target host for a server switch login', (tester) async {
+      await StoreService.I.put(StoreKey.serverEndpoint, 'https://family.pixelunion.eu/api');
+
+      await pumpLoginForm(tester, manual: true, targetHost: 'cabin', switchLogin: true);
+
+      expect(find.text('cabin'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
     });
 
     testWidgets('rejects an empty username', (tester) async {

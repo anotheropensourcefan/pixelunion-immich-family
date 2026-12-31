@@ -4,6 +4,7 @@ import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/actions/action.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/companion_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
 
@@ -53,6 +54,7 @@ class FavoriteAction extends AssetActionBuilder {
 
     try {
       await assetService.update(assetIds, isFavorite: .some(shouldFavorite));
+      await ref.read(companionAlbumServiceProvider).syncForFavoriteAssets(assetIds);
       toastService.success(message);
       clearSelection();
     } catch (error, stack) {

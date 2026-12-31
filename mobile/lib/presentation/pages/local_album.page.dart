@@ -5,6 +5,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/pages/common/large_leading_tile.dart';
+import 'package:immich_mobile/presentation/widgets/album/local_album_sort_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/local_album_thumbnail.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
@@ -17,7 +18,21 @@ class LocalAlbumsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: CustomScrollView(slivers: [LocalAlbumsSliverAppBar(), _AlbumList()]));
+    return const Scaffold(body: CustomScrollView(slivers: [LocalAlbumsSliverAppBar(), _SortBar(), _AlbumList()]));
+  }
+}
+
+class _SortBar extends StatelessWidget {
+  const _SortBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SliverPadding(
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+      sliver: SliverToBoxAdapter(
+        child: Align(alignment: Alignment.centerLeft, child: LocalAlbumSortButton()),
+      ),
+    );
   }
 }
 
@@ -75,8 +90,8 @@ class _AlbumList extends ConsumerWidget {
                   trailing: readonly
                       ? null
                       : IconButton(
-                          tooltip: context.t.folder_album_create,
-                          icon: const Icon(Icons.create_new_folder_outlined),
+                          tooltip: context.t.folder_album_import,
+                          icon: const Icon(Icons.photo_album_outlined),
                           onPressed: () => context.pushRoute(FolderAlbumRoute(album: album)),
                         ),
                 ),
