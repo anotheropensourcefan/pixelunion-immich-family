@@ -1,11 +1,12 @@
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
 import 'package:immich_mobile/data/db/main/table/remote/exif.drift.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
 import 'package:immich_mobile/domain/services/filename_date_repair.service.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
@@ -77,6 +78,9 @@ void main() {
     ]);
     expect(result.unmatched.map((item) => item.asset.name), contains('holiday.jpg'));
     expect(result.groups.expand((group) => group.candidates).single.asset.albumIds, [album.id]);
+
+    expect(() => visibleFilenameDateGroups(result, datesToFixOnly: true), returnsNormally);
+    expect(() => visibleFilenameDateUnmatched(result.unmatched, datesToFixOnly: true), returnsNormally);
   });
 
   test('scan succeeds when the library is empty', () async {

@@ -54,3 +54,4 @@ jobs:
           test/presentation/pages/update_pixelunion_family_page_test.dart
           test/unit/filename_date/filename_date_parser_test.dart
           test/unit/filename_date/filename_date_repair_service_test.dart
+          test/widgets/filename_date/filename_date_repair_page_test.dart
