@@ -1,10 +1,13 @@
 name: Build debug APK
 
-# Every commit builds a sideloadable debug APK and bumps the family version
-# (3.4.3-pu4-f1 -> 3.4.3-pu4-f2) and versionCode. The version bump is committed
-# back with [skip ci] so that commit does not start another build. The debug
-# build uses the Android debug keystore. The installed app is labeled
-# PixelUnion Family Debug and uses applicationId app.pixelunion.family.debug.
+# A debug APK is built only when mobile versionCode changed compared with the
+# previous commit on that ref. Ordinary commits do not bump the family version.
+# The finish signal is a push to main (including a merged PR): that run bumps
+# fN and versionCode, then the bump commit builds the APK. workflow_dispatch
+# still builds the current version. [skip ci] commits start neither a build nor
+# a bump. The debug build uses the Android debug keystore. The installed app is
+# labeled PixelUnion Family Debug and uses applicationId
+# app.pixelunion.family.debug.
 on:
   workflow_dispatch:
   push:
@@ -19,11 +22,40 @@ concurrency:
 permissions: {}
 
 jobs:
-  build-debug-apk:
-    name: Build debug APK
+  decide:
+    name: Check versionCode
     if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message || '', '[skip ci]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      should_build: ${{ steps.decide.outputs.should_build }}
+      should_bump: ${{ steps.decide.outputs.should_bump }}
+      version_name: ${{ steps.decide.outputs.version_name }}
+      version_code: ${{ steps.decide.outputs.version_code }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+
+      - name: Test version gate
+        run: python3 .github/scripts/test_bump_mobile_family.py
+
+      - name: Decide build and bump
+        id: decide
+        env:
+          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
+          GITHUB_BEFORE: ${{ github.event.before || '' }}
+        run: python3 .github/scripts/bump-mobile-family.py decide | tee -a "$GITHUB_OUTPUT"
+
+  bump-family-version:
+    name: Bump family version
+    needs: decide
+    if: ${{ needs.decide.outputs.should_bump == 'true' }}
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
@@ -31,6 +63,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true
+          fetch-depth: 0
           ref: ${{ github.ref }}
 
       - name: Update branch tip
@@ -38,11 +71,56 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: git pull --ff-only origin "${BRANCH}"
 
+      - name: Skip if versionCode already moved
+        id: guard
+        env:
+          BEFORE: ${{ github.sha }}
+        run: |
+          python3 .github/scripts/bump-mobile-family.py changed --before "${BEFORE}" | tee /tmp/changed.out
+          if grep -qx 'version_code_changed=true' /tmp/changed.out; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Bump family version
         id: bump
+        if: ${{ steps.guard.outputs.skip != 'true' }}
         run: |
           python3 .github/scripts/bump-mobile-family.py | tee /tmp/bump.out
           cat /tmp/bump.out >> "$GITHUB_OUTPUT"
+
+      - name: Commit version bump
+        if: ${{ steps.guard.outputs.skip != 'true' }}
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add mobile/pubspec.yaml
+          git commit -m "chore: bump mobile version to ${VERSION}"
+          git pull --rebase origin "${BRANCH}"
+          git push origin "HEAD:refs/heads/${BRANCH}"
+
+  build-debug-apk:
+    name: Build debug APK
+    needs: decide
+    if: ${{ needs.decide.outputs.should_build == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Read family version
+        id: version
+        run: python3 .github/scripts/bump-mobile-family.py read | tee -a "$GITHUB_OUTPUT"
 
       - name: Setup Mise
         uses: immich-app/devtools/actions/use-mise@caac7f7e4298458a14238959504f411fc6cc7f06 # use-mise-action-v3.2.3
@@ -74,18 +152,6 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pixelunion-debug-apk-${{ steps.bump.outputs.version_name }}
+          name: pixelunion-debug-apk-${{ steps.version.outputs.version_name }}
           path: mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
-
-      - name: Commit version bump
-        env:
-          VERSION: ${{ steps.bump.outputs.version }}
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add mobile/pubspec.yaml
-          git commit -m "chore: bump mobile version to ${VERSION} [skip ci]"
-          git pull --rebase origin "${BRANCH}"
-          git push origin "HEAD:refs/heads/${BRANCH}"
