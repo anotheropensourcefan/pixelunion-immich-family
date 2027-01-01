@@ -1,4 +1,5 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/place_sort.dart';
 import 'package:immich_mobile/domain/services/asset.service.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
@@ -17,7 +18,7 @@ final assetServiceProvider = Provider((ref) {
   );
 });
 
-final placesProvider = FutureProvider<List<(String, String)>>((ref) {
+final placesProvider = FutureProvider<List<PlaceSummary>>((ref) {
   final assetService = ref.watch(assetServiceProvider);
   final auth = ref.watch(currentUserProvider);
 
@@ -25,5 +26,5 @@ final placesProvider = FutureProvider<List<(String, String)>>((ref) {
     return Future.value(const []);
   }
 
-  return assetService.getPlaces(auth.id);
+  return assetService.getPlaceSummaries(auth.id);
 });

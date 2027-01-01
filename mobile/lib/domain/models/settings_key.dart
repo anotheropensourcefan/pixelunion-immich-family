@@ -3,6 +3,8 @@ import 'package:immich_mobile/constants/colors.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/album/local_album_sort.dart';
 import 'package:immich_mobile/domain/models/log.model.dart';
+import 'package:immich_mobile/domain/models/people_sort.dart';
+import 'package:immich_mobile/domain/models/place_sort.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/models/value_codec.dart';
 import 'package:immich_mobile/domain/utils/album_favorites_naming.dart';
@@ -43,6 +45,13 @@ enum SettingsKey<T> {
   albumFavoritesMarkerPosition<AlbumFavoritesMarkerPosition>(codec: EnumCodec(AlbumFavoritesMarkerPosition.values)),
   albumFavoritesMarkerText<String>(),
   albumCompanionAlbumIds<Map<String, String>>(codec: MapCodec(PrimitiveCodec.string, PrimitiveCodec.string)),
+
+  // Library collections
+  peopleSortMode<PeopleSortMode>(codec: EnumCodec(PeopleSortMode.values)),
+  peopleIsReverse<bool>(),
+  placeSortMode<PlaceSortMode>(codec: EnumCodec(PlaceSortMode.values)),
+  placeIsReverse<bool>(),
+  placesLocationAllTime<bool>(),
 
   // Backup
   backupEnabled<bool>(),

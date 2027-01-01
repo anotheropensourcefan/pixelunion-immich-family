@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/server/person.dart';
 import 'package:immich_mobile/data/store/user_metadata.dart';
 import 'package:immich_mobile/data/store/util/cache.dart';
+import 'package:immich_mobile/domain/models/people_sort.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/utils/debug_print.dart';
@@ -28,6 +29,9 @@ extension type const PersonStore._(Provider<PersonMutations> _provider) implemen
   ///
   /// **NOTE:** This only hits the local DB
   AutoDisposeStreamProvider<List<Person>> all() => _allProvider;
+
+  /// People with photo counts and newest photo dates, for Library > People sorting.
+  AutoDisposeStreamProvider<List<PersonCollectionItem>> allWithStats() => _allWithStatsProvider;
 }
 
 final _peopleDb = driftProvider.select((db) => db.peopleDatabaseRepository);
@@ -47,6 +51,12 @@ final _allProvider = StreamProvider.autoDispose<List<Person>>((ref) async* {
       .watch(_peopleDb)
       .watchAll(minFaces: prefs?.minimumFaces ?? 3)
       .distinct(const ListEquality<Person>().equals);
+});
+
+final _allWithStatsProvider = StreamProvider.autoDispose<List<PersonCollectionItem>>((ref) async* {
+  final prefs = await ref.watch(UserMetadataStore.instance.preferences().future);
+
+  yield* ref.watch(_peopleDb).watchAllWithStats(minFaces: prefs?.minimumFaces ?? 3);
 });
 
 /// Local preview of a newly chosen featured photo, keyed by person id.
