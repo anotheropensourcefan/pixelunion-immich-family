@@ -147,8 +147,7 @@ enum ActionButtonType {
             context.asset is RemoteAsset,
       ActionButtonType.setProfilePicture =>
         !context.isInLockedView && //
-            context.asset is RemoteAsset && //
-            context.isOwner,
+            context.asset is RemoteAsset,
       ActionButtonType.openInfo => true,
       ActionButtonType.viewInTimeline =>
         context.timelineOrigin != TimelineOrigin.main &&
@@ -260,7 +259,12 @@ class ActionButtonBuilder {
 
   static List<Widget> buildViewerKebabMenu(ActionButtonContext context, BuildContext buildContext) {
     final visibleButtons = defaultViewerKebabMenuOrder
-        .where((type) => !defaultViewerBottomBarButtons.contains(type) && type.shouldShow(context))
+        .where(
+          (type) =>
+              type != ActionButtonType.setAlbumCover &&
+              !defaultViewerBottomBarButtons.contains(type) &&
+              type.shouldShow(context),
+        )
         .toList();
 
     if (visibleButtons.isEmpty) {

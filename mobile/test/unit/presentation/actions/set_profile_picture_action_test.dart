@@ -4,16 +4,16 @@ import 'package:immich_mobile/presentation/actions/set_profile_picture.action.da
 import 'package:immich_mobile/utils/person_avatar.dart';
 
 void main() {
-  test('keeps only named people from the photo', () {
+  test('keeps every person face from the photo, including unnamed people', () {
     const named = Person(id: '1', name: 'Alice');
     const unnamed = Person(id: '2', name: '');
     const blank = Person(id: '3', name: '   ');
 
-    expect(identifiedPeopleInPhoto([named, unnamed, blank]), [named]);
+    expect(peopleFacesInPhoto([named, unnamed, blank]), [named, unnamed, blank]);
   });
 
-  test('returns empty when the photo has no identified people', () {
-    expect(identifiedPeopleInPhoto(const [Person(id: '1', name: '')]), isEmpty);
+  test('returns empty when the photo has no people', () {
+    expect(peopleFacesInPhoto(const []), isEmpty);
   });
 
   test('uses the remote asset id when setting a featured photo', () {

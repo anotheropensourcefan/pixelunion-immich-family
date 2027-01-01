@@ -239,7 +239,6 @@ class _CreateAutoAlbumDialog extends StatefulWidget {
 
 class _CreateAutoAlbumDialogState extends State<_CreateAutoAlbumDialog> {
   final _nameController = TextEditingController();
-  bool _keepManualAdds = false;
 
   @override
   void dispose() {
@@ -261,13 +260,7 @@ class _CreateAutoAlbumDialogState extends State<_CreateAutoAlbumDialog> {
             decoration: InputDecoration(hintText: context.t.name, border: const OutlineInputBorder()),
           ),
           const SizedBox(height: 12),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            value: _keepManualAdds,
-            onChanged: (value) => setState(() => _keepManualAdds = value),
-            title: Text(context.t.auto_album_keep_manual),
-            subtitle: Text(context.t.auto_album_keep_manual_description),
-          ),
+          Text(context.t.auto_album_manual_always),
         ],
       ),
       actions: [
@@ -276,7 +269,7 @@ class _CreateAutoAlbumDialogState extends State<_CreateAutoAlbumDialog> {
           onPressed: () {
             Navigator.of(
               context,
-            ).pop(_CreateAutoAlbumResult(name: _nameController.text.trim(), keepManualAdds: _keepManualAdds));
+            ).pop(_CreateAutoAlbumResult(name: _nameController.text.trim(), keepManualAdds: true));
           },
           child: Text(context.t.create_album),
         ),

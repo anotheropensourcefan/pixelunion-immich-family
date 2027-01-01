@@ -234,7 +234,14 @@ class MediumRepositoryContext {
         .insert(RemoteAlbumAssetEntityCompanion(albumId: .new(albumId), assetId: .new(assetId)));
   }
 
-  Future<PersonEntityData> newPerson({String? id, String? ownerId, String? name, bool? isFavorite, bool? isHidden}) {
+  Future<PersonEntityData> newPerson({
+    String? id,
+    String? ownerId,
+    String? name,
+    bool? isFavorite,
+    bool? isHidden,
+    DateTime? birthDate,
+  }) {
     id ??= TestUtils.uuid();
     return db
         .into(db.personEntity)
@@ -245,6 +252,7 @@ class MediumRepositoryContext {
             name: .new(name ?? 'person_$id'),
             isFavorite: .new(isFavorite ?? false),
             isHidden: .new(isHidden ?? false),
+            birthDate: .new(birthDate),
           ),
         );
   }

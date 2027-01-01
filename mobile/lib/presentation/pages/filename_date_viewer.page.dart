@@ -85,7 +85,25 @@ class _FilenameDateViewerPageState extends ConsumerState<FilenameDateViewerPage>
     if (!mounted) {
       return;
     }
+    if (preview.isEmpty) {
+      setState(() {
+        _preview = preview;
+        _loading = false;
+      });
+      return;
+    }
+
     final timeline = ref.read(timelineFactoryProvider).fromAssets(preview, TimelineOrigin.search);
+    for (var i = 0; i < 50 && timeline.totalAssets == 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    final index = _initialIndex.clamp(0, preview.length - 1);
+    await timeline.loadAssets(index, 1);
+    if (!mounted) {
+      await timeline.dispose();
+      return;
+    }
+    AssetViewer.setAsset(ref, preview[index]);
     setState(() {
       _preview = preview;
       _timeline = timeline;
@@ -239,8 +257,11 @@ class _FilenameDateViewerPageState extends ConsumerState<FilenameDateViewerPage>
 
   @override
   Widget build(BuildContext context) {
-    if (_loading || _timeline == null) {
+    if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_timeline == null || _preview.isEmpty) {
+      return Scaffold(body: Center(child: Text(context.t.filename_date_repair_photo_unavailable)));
     }
 
     return ProviderScope(
@@ -248,24 +269,19 @@ class _FilenameDateViewerPageState extends ConsumerState<FilenameDateViewerPage>
         timelineServiceProvider.overrideWithValue(_timeline!),
         currentRemoteAlbumScopedProvider.overrideWithValue(null),
       ],
-      child: Stack(
+      child: Column(
         children: [
-          AssetViewer(initialIndex: _initialIndex.clamp(0, _preview.isEmpty ? 0 : _preview.length - 1)),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: _ViewerDateBar(
-              busy: _busy,
-              keptCurrent: _keptCurrent,
-              usedFilename: _usedFilename,
-              candidateFor: _candidateFor,
-              unmatchedFor: _unmatchedFor,
-              onKeepCurrent: _keepCurrent,
-              onUseFilename: _useFilename,
-              onEditThenUse: _editThenUse,
-              onSetUnmatchedDate: _setUnmatchedDate,
-            ),
+          Expanded(child: AssetViewer(initialIndex: _initialIndex.clamp(0, _preview.length - 1))),
+          _ViewerDateBar(
+            busy: _busy,
+            keptCurrent: _keptCurrent,
+            usedFilename: _usedFilename,
+            candidateFor: _candidateFor,
+            unmatchedFor: _unmatchedFor,
+            onKeepCurrent: _keepCurrent,
+            onUseFilename: _useFilename,
+            onEditThenUse: _editThenUse,
+            onSetUnmatchedDate: _setUnmatchedDate,
           ),
         ],
       ),

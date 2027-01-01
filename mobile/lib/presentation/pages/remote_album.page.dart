@@ -10,6 +10,7 @@ import 'package:immich_mobile/domain/models/server_capability.model.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/domain/services/remote_album.service.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/domain/utils/album_hidden_description.dart';
 import 'package:immich_mobile/domain/utils/subalbum_name.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
@@ -292,7 +293,7 @@ class _EditAlbumDialogState extends ConsumerState<_EditAlbumDialog> {
           : companionIndex.displayName(widget.album),
     );
     descriptionController = TextEditingController(
-      text: widget.album.description.isEmpty ? '' : widget.album.description,
+      text: AlbumHiddenDescription.visible(widget.album.description),
     );
   }
 
@@ -310,7 +311,10 @@ class _EditAlbumDialogState extends ConsumerState<_EditAlbumDialog> {
 
     try {
       final typedTitle = titleController.text.trim();
-      final newDescription = descriptionController.text.trim();
+      final newDescription = AlbumHiddenDescription.write(
+        visible: descriptionController.text.trim(),
+        options: AlbumHiddenDescription.parse(widget.album.description),
+      );
       final companionIndex = ref.read(companionAlbumIndexProvider);
       final naming = companionIndex.naming;
       final isCompanion = companionIndex.isCompanion(widget.album.id);

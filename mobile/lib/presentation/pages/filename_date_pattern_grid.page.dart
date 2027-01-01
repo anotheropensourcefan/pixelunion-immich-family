@@ -7,16 +7,17 @@ import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_review.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_tokens.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_pattern_editor.dart';
+import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_photo_grid.dart';
 import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_widgets.dart';
-import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/filename_date_repair.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
-import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
 import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:immich_mobile/widgets/common/date_time_picker.dart';
@@ -35,11 +36,12 @@ class FilenameDatePatternPage extends ConsumerStatefulWidget {
   ConsumerState<FilenameDatePatternPage> createState() => _FilenameDatePatternPageState();
 }
 
-class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPage> {
+class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPage>
+    with AutoRouteAwareStateMixin<FilenameDatePatternPage> {
   _PatternViewMode _viewMode = _PatternViewMode.list;
   _DateGrouping _grouping = _DateGrouping.current;
   final Set<String> _selected = {};
-  final Map<String, BaseAsset> _previewByKey = {};
+  List<BaseAsset> _gridSelected = const [];
   bool _busy = false;
 
   FilenameDatePatternGroup? get _group => ref.read(filenameDateRepairProvider.notifier).groupById(widget.patternId);
@@ -52,35 +54,17 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
     return visibleFilenameDateCandidates(group, datesToFixOnly: ref.read(filenameDateRepairProvider).datesToFixOnly);
   }
 
+  @override
+  void didPopNext() {
+    unawaited(_rescan());
+  }
+
   Future<void> _rescan() async {
     final user = ref.read(currentUserProvider);
     if (user == null) {
       return;
     }
     await ref.read(filenameDateRepairProvider.notifier).scan(user.id);
-  }
-
-  Future<void> _ensurePreviews(List<FilenameDateCandidate> candidates) async {
-    final missing = [
-      for (final candidate in candidates)
-        if (!_previewByKey.containsKey(candidate.asset.key)) candidate.asset,
-    ];
-    if (missing.isEmpty) {
-      return;
-    }
-    final preview = await ref.read(filenameDateRepairServiceProvider).loadPreviewAssets(missing);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      for (final asset in preview) {
-        final key = switch (asset) {
-          RemoteAsset(:final id) => 'remote:$id',
-          LocalAsset(:final id) => 'local:$id',
-        };
-        _previewByKey[key] = asset;
-      }
-    });
   }
 
   Future<bool> _confirm(String content) async {
@@ -111,6 +95,7 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
       }
       await _rescan();
       _selected.clear();
+      _gridSelected = const [];
     } catch (error, stack) {
       handleError(error, stack: stack, description: 'Failed to apply filename dates');
     } finally {
@@ -126,7 +111,10 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
     }
     await ref.read(filenameDateRepairServiceProvider).keepCurrent(candidates.map((candidate) => candidate.asset));
     await _rescan();
-    setState(_selected.clear);
+    setState(() {
+      _selected.clear();
+      _gridSelected = const [];
+    });
   }
 
   Future<void> _editDateThenWrite(List<FilenameDateCandidate> candidates) async {
@@ -161,32 +149,15 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
     if (group == null) {
       return;
     }
-    final controller = TextEditingController(text: group.pattern.regex);
-    final edited = await showDialog<String>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(context.t.filename_date_repair_edit_regex),
-          content: TextField(
-            controller: controller,
-            maxLines: 4,
-            decoration: InputDecoration(hintText: context.t.filename_date_repair_regex_hint),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.t.cancel)),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-              child: Text(context.t.confirm),
-            ),
-          ],
-        );
-      },
+    final edited = await showFilenameDatePatternEditor(
+      context,
+      initial: filenameDatePatternEditorText(label: group.pattern.label, regex: group.pattern.regex),
     );
-    controller.dispose();
-    if (edited == null || edited == group.pattern.regex) {
+    if (edited == null || edited.isEmpty) {
       return;
     }
-    if (!customRegexHasRequiredGroups(edited) || tryCompileFilenameDateRegex(edited) == null) {
+    final compiled = compileFilenameDatePatternInput(edited);
+    if (compiled == null || !filenameDatePatternInputIsValid(edited)) {
       if (mounted) {
         ref.read(toastServiceProvider).error(context.t.filename_date_repair_invalid_regex);
       }
@@ -194,7 +165,7 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
     }
 
     final service = ref.read(filenameDateRepairServiceProvider);
-    final pattern = group.pattern.copyWith(regex: edited, label: edited, builtin: false);
+    final pattern = group.pattern.copyWith(regex: compiled, label: edited, builtin: false);
     final patterns = service.loadPatterns().map((item) => item.id == pattern.id ? pattern : item).toList();
     if (patterns.every((item) => item.id != pattern.id)) {
       patterns.add(pattern);
@@ -203,21 +174,23 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
     await _rescan();
   }
 
-  Future<void> _openViewer(int index) async {
-    final candidates = _visible;
-    await _ensurePreviews(candidates);
-    if (!mounted) {
-      return;
-    }
-    await context.pushRoute(
-      FilenameDateViewerRoute(
-        patternId: widget.patternId,
-        initialIndex: index,
-        unmatched: false,
-        assetKey: candidates[index].asset.key,
-      ),
+  Future<void> _openViewer(FilenameDateCandidate candidate) async {
+    await openFilenameDateAssetViewer(
+      context: context,
+      ref: ref,
+      assets: _visible.map((item) => item.asset).toList(),
+      assetKey: candidate.asset.key,
     );
     await _rescan();
+  }
+
+  List<FilenameDateCandidate> _candidatesForSelection(List<FilenameDateCandidate> candidates) {
+    if (_viewMode == _PatternViewMode.grid) {
+      return candidates.where((candidate) {
+        return _gridSelected.any((asset) => filenameDatePreviewKey(asset) == candidate.asset.key);
+      }).toList();
+    }
+    return candidates.where((candidate) => _selected.contains(candidate.asset.key)).toList();
   }
 
   @override
@@ -228,12 +201,9 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
         ? const <FilenameDateCandidate>[]
         : visibleFilenameDateCandidates(group, datesToFixOnly: repair.datesToFixOnly);
     final showGrid = _viewMode == _PatternViewMode.grid;
-    final selectedCandidates = candidates.where((candidate) => _selected.contains(candidate.asset.key)).toList();
+    final selectedCandidates = _candidatesForSelection(candidates);
     final readonly = ref.watch(readonlyModeProvider);
-
-    if (showGrid) {
-      unawaited(_ensurePreviews(candidates));
-    }
+    final hasSelection = selectedCandidates.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -258,6 +228,8 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
                 ? null
                 : () => setState(() {
                     _viewMode = showGrid ? _PatternViewMode.list : _PatternViewMode.grid;
+                    _selected.clear();
+                    _gridSelected = const [];
                   }),
             icon: Icon(showGrid ? Icons.view_list_outlined : Icons.grid_view_outlined),
           ),
@@ -271,7 +243,7 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
                   datesToFixOnly: repair.datesToFixOnly,
                   onChanged: ref.read(filenameDateRepairProvider.notifier).setDatesToFixOnly,
                 ),
-                if (_selected.isNotEmpty)
+                if (hasSelection)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Wrap(
@@ -296,8 +268,15 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
                   child: candidates.isEmpty
                       ? Center(child: Text(context.t.filename_date_repair_grid_empty))
                       : showGrid
-                      ? _buildGrid(candidates)
-                      : _buildList(candidates, group.pattern),
+                      ? FilenameDatePhotoGrid(
+                          assets: [for (final candidate in candidates) candidate.asset],
+                          groupDates: {
+                            if (_grouping == _DateGrouping.filename)
+                              for (final candidate in candidates) candidate.asset.key: candidate.proposedAt,
+                          },
+                          onSelectionChanged: (selected) => setState(() => _gridSelected = selected),
+                        )
+                      : _buildList(candidates, group.pattern, readonly),
                 ),
               ],
             ),
@@ -330,7 +309,7 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
     );
   }
 
-  Widget _buildList(List<FilenameDateCandidate> candidates, FilenameDatePattern pattern) {
+  Widget _buildList(List<FilenameDateCandidate> candidates, FilenameDatePattern pattern, bool readonly) {
     return ListView.builder(
       itemCount: candidates.length,
       itemBuilder: (context, index) {
@@ -346,6 +325,28 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
             alreadyCorrect: candidate.alreadyMatches,
             keptCurrent: candidate.keptCurrent,
           ),
+          trailing: candidate.needsReview
+              ? Wrap(
+                  spacing: 0,
+                  children: [
+                    IconButton(
+                      tooltip: context.t.filename_date_repair_keep_current,
+                      onPressed: _busy ? null : () => unawaited(_keepCurrent([candidate])),
+                      icon: const Icon(Icons.check_circle_outline),
+                    ),
+                    IconButton(
+                      tooltip: context.t.filename_date_repair_use_filename,
+                      onPressed: readonly || _busy ? null : () => unawaited(_writeCandidates([candidate])),
+                      icon: const Icon(Icons.event_available_outlined),
+                    ),
+                    IconButton(
+                      tooltip: context.t.edit_date_and_time,
+                      onPressed: readonly || _busy ? null : () => unawaited(_editDateThenWrite([candidate])),
+                      icon: const Icon(Icons.edit_calendar_outlined),
+                    ),
+                  ],
+                )
+              : null,
           onTap: () {
             if (_selected.isNotEmpty) {
               setState(() {
@@ -355,80 +356,9 @@ class _FilenameDatePatternPageState extends ConsumerState<FilenameDatePatternPag
               });
               return;
             }
-            unawaited(_openViewer(index));
+            unawaited(_openViewer(candidate));
           },
           onLongPress: () => setState(() => _selected.add(candidate.asset.key)),
-        );
-      },
-    );
-  }
-
-  Widget _buildGrid(List<FilenameDateCandidate> candidates) {
-    if (_previewByKey.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    final grouped = <DateTime, List<int>>{};
-    for (var i = 0; i < candidates.length; i++) {
-      final candidate = candidates[i];
-      final source = _grouping == _DateGrouping.filename
-          ? candidate.proposedAt
-          : (filenameDateDisplayDateTime(candidate.asset) ?? candidate.proposedAt);
-      final day = DateTime(source.year, source.month, source.day);
-      (grouped[day] ??= <int>[]).add(i);
-    }
-    final days = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
-
-    return ListView.builder(
-      itemCount: days.length,
-      itemBuilder: (context, dayIndex) {
-        final day = days[dayIndex];
-        final indexes = grouped[day]!;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Text(formatFilenameDateDisplay(context, day), style: context.textTheme.titleSmall),
-            ),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
-              ),
-              itemCount: indexes.length,
-              itemBuilder: (context, gridIndex) {
-                final index = indexes[gridIndex];
-                final candidate = candidates[index];
-                final preview = _previewByKey[candidate.asset.key];
-                final selected = _selected.contains(candidate.asset.key);
-                return InkWell(
-                  onTap: () {
-                    if (_selected.isNotEmpty) {
-                      setState(() {
-                        if (!_selected.add(candidate.asset.key)) {
-                          _selected.remove(candidate.asset.key);
-                        }
-                      });
-                      return;
-                    }
-                    unawaited(_openViewer(index));
-                  },
-                  onLongPress: () => setState(() => _selected.add(candidate.asset.key)),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: selected ? Border.all(color: context.colorScheme.primary, width: 2) : null,
-                    ),
-                    child: preview == null ? const ColoredBox(color: Colors.black12) : Thumbnail.fromAsset(asset: preview),
-                  ),
-                );
-              },
-            ),
-          ],
         );
       },
     );

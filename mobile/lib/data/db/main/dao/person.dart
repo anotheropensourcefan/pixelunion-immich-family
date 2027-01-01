@@ -4,6 +4,7 @@ import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/data/db/main/table/people/asset_face.drift.dart';
 import 'package:immich_mobile/data/db/main/table/people/person.drift.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/people_sort.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 
 @DriftAccessor()
@@ -69,6 +70,33 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
     return rows.map((row) => row.toDto()).toList();
   }
 
+  /// Visible face for [personId] on [assetId], if any.
+  Future<FaceBox?> getFaceForPersonOnAsset({required String personId, required String assetId}) async {
+    final query = _db.select(_db.assetFaceEntity)
+      ..where(
+        (row) =>
+            row.personId.equals(personId) &
+            row.assetId.equals(assetId) &
+            row.isVisible.equals(true) &
+            row.deletedAt.isNull(),
+      )
+      ..limit(1);
+
+    final row = await query.getSingleOrNull();
+    if (row == null) {
+      return null;
+    }
+
+    return FaceBox(
+      imageWidth: row.imageWidth,
+      imageHeight: row.imageHeight,
+      x1: row.boundingBoxX1,
+      y1: row.boundingBoxY1,
+      x2: row.boundingBoxX2,
+      y2: row.boundingBoxY2,
+    );
+  }
+
   /// All known people with a known associated face and asset
   ///
   /// If [minFaces] is provided (defaults to 3), restrict to people having at least that many unique face entries
@@ -98,6 +126,43 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
     return query.map((row) {
       final person = row.readTable(people);
       return person.toDto();
+    }).watch();
+  }
+
+  /// Same people as [watchAll], with photo counts and newest photo dates for sorting.
+  Stream<List<PersonCollectionItem>> watchAllWithStats({int minFaces = 3}) {
+    final people = _db.personEntity;
+    final faces = _db.assetFaceEntity;
+    final assets = _db.remoteAssetEntity;
+    final assetCount = assets.id.count(distinct: true);
+    final newestPhotoAt = assets.createdAt.max();
+
+    final query =
+        _db.select(people).join([
+            innerJoin(faces, faces.personId.equalsExp(people.id)),
+            innerJoin(assets, assets.id.equalsExp(faces.assetId)),
+          ])
+          ..addColumns([assetCount, newestPhotoAt])
+          ..where(
+            people.isHidden.equals(false) &
+                assets.deletedAt.isNull() &
+                assets.visibility.equalsValue(AssetVisibility.timeline) &
+                faces.isVisible.equals(true) &
+                faces.deletedAt.isNull(),
+          )
+          ..groupBy([people.id], having: faces.id.count().isBiggerOrEqualValue(minFaces) | people.name.equals('').not())
+          ..orderBy([
+            OrderingTerm(expression: people.name.equals('').not(), mode: OrderingMode.desc),
+            OrderingTerm(expression: faces.id.count(), mode: OrderingMode.desc),
+          ]);
+
+    return query.map((row) {
+      final person = row.readTable(people);
+      return PersonCollectionItem(
+        person: person.toDto(),
+        assetCount: row.read(assetCount) ?? 0,
+        newestPhotoAt: row.read(newestPhotoAt),
+      );
     }).watch();
   }
 

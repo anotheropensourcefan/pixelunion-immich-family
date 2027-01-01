@@ -8,14 +8,17 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
+import 'package:immich_mobile/domain/utils/album_hidden_description.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
 import 'package:immich_mobile/presentation/pages/user_selection.page.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_share.dart';
+import 'package:immich_mobile/presentation/widgets/album/album_sync_folder_picker.widget.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/album_folder_sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
@@ -23,7 +26,6 @@ import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/album_access.utils.dart';
 import 'package:immich_mobile/utils/auto_album_filter_summary.dart';
-import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
 import 'package:immich_mobile/widgets/common/user_circle_avatar.dart';
 
@@ -43,6 +45,15 @@ class AlbumOptionsPage extends HookConsumerWidget {
     final owner = isOwner ? ref.watch(currentUserProvider) : null;
     final allUsers = isOwner ? null : ref.watch(usersProvider);
     final autoAlbum = ref.watch(autoAlbumProvider.select((records) => records[album.id]));
+    final latestAlbum = ref.watch(remoteAlbumProvider.select((state) {
+      for (final item in state.albums) {
+        if (item.id == album.id) {
+          return item;
+        }
+      }
+      return album;
+    }));
+    final latestOptions = AlbumHiddenDescription.parse(latestAlbum.description);
 
     void showErrorMessage() {
       ContextHelper(context).pop();
@@ -264,47 +275,66 @@ class AlbumOptionsPage extends HookConsumerWidget {
         body: ListView(
           children: [
             const SizedBox(height: 8),
-            if (autoAlbum != null) ...[
-              buildSectionTitle(context.t.auto_album),
+            buildSectionTitle(context.t.album_sync),
+            ListTile(
+              leading: const Icon(Icons.sync),
+              title: Text(context.t.album_sync_folders),
+              subtitle: Text(
+                latestOptions.syncFolders.isEmpty
+                    ? context.t.album_sync_folders_none
+                    : latestOptions.syncFolders.join(', '),
+              ),
+              onTap: () async {
+                final selected = await pickAlbumSyncFolders(context, selected: latestOptions.syncFolders);
+                if (selected == null || !context.mounted) {
+                  return;
+                }
+                try {
+                  await saveAlbumSyncFolders(ref, latestAlbum, selected);
+                } catch (_) {
+                  if (context.mounted) {
+                    ImmichToast.show(
+                      context: context,
+                      msg: context.t.album_sync_failed,
+                      toastType: ToastType.error,
+                    );
+                  }
+                }
+              },
+            ),
+            buildSectionTitle(context.t.auto_album),
+            if (autoAlbum != null || latestOptions.hasAuto)
               ListTile(
                 leading: const Icon(Icons.auto_fix_high),
                 title: Text(context.t.auto_album_saved_filters),
-                subtitle: Text(searchFilterSummary(autoAlbum.filter, context).join(' • ')),
+                subtitle: Text(
+                  searchFilterSummary(autoAlbum?.filter ?? latestOptions.filter!, context).join(' • '),
+                ),
               ),
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: Text(autoAlbum != null || latestOptions.hasAuto
+                  ? context.t.auto_album_change_filters
+                  : context.t.album_auto_add_filters),
+              onTap: () {
+                ref.read(paginatedSearchProvider.notifier).clear();
+                ref.read(searchPreFilterProvider.notifier)
+                  ..clear()
+                  ..setFilter(autoAlbum?.filter ?? latestOptions.filter ?? AlbumHiddenDescription.emptySearchFilter());
+                ref.read(autoAlbumEditProvider.notifier).start(album.id);
+                unawaited(context.navigateTo(const SearchRoute()));
+              },
+            ),
+            if (autoAlbum != null || latestOptions.hasAuto)
               ListTile(
-                leading: const Icon(Icons.tune),
-                title: Text(context.t.auto_album_change_filters),
-                onTap: () {
-                  ref.read(paginatedSearchProvider.notifier).clear();
-                  ref.read(searchPreFilterProvider.notifier)
-                    ..clear()
-                    ..setFilter(autoAlbum.filter);
-                  ref.read(autoAlbumEditProvider.notifier).start(album.id);
-                  unawaited(context.navigateTo(const SearchRoute()));
+                leading: const Icon(Icons.filter_alt_off_outlined),
+                title: Text(context.t.album_auto_clear_filters),
+                onTap: () async {
+                  await ref.read(autoAlbumServiceProvider).clearFilters(album.id);
+                  await ref.read(remoteAlbumProvider.notifier).refresh();
+                  ref.read(autoAlbumProvider.notifier).reload();
                 },
               ),
-              SwitchListTile.adaptive(
-                value: autoAlbum.keepManualAdds,
-                onChanged: (bool value) async {
-                  if (!value) {
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (context) => ConfirmDialog(
-                        title: context.t.auto_album_keep_manual_disable_title,
-                        content: context.t.auto_album_keep_manual_disable_message,
-                        ok: context.t.confirm,
-                      ),
-                    );
-                    if (confirmed != true || !context.mounted) {
-                      return;
-                    }
-                  }
-                  await ref.read(autoAlbumProvider.notifier).setKeepManualAdds(album.id, value);
-                },
-                title: Text(context.t.auto_album_keep_manual),
-                subtitle: Text(context.t.auto_album_keep_manual_description),
-              ),
-            ],
             if (isOwner)
               SwitchListTile.adaptive(
                 value: activityEnabled.value,

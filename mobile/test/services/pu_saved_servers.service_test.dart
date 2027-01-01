@@ -90,6 +90,29 @@ void main() {
     expect(saved?.displayName, 'Home');
   });
 
+  test('adds and removes accessible servers by hand', () async {
+    await putSession(host: 'family.pixelunion.eu', token: 'token-a');
+    await PuSavedServersService.recordCurrentSession();
+
+    expect(await PuSavedServersService.addManual('cabin'), isTrue);
+    expect(PuSavedServersService.find('cabin.pixelunion.eu')?.serverUrl, 'https://cabin.pixelunion.eu');
+    expect(PuSavedServersService.find('cabin.pixelunion.eu')?.accessToken, isNull);
+    expect(PuSavedServersService.otherServers().map((server) => server.host), ['cabin.pixelunion.eu']);
+
+    expect(await PuSavedServersService.addManual('not a host'), isFalse);
+    expect(await PuSavedServersService.remove('family.pixelunion.eu'), isFalse);
+    expect(await PuSavedServersService.remove('cabin.pixelunion.eu'), isTrue);
+    expect(PuSavedServersService.find('cabin.pixelunion.eu'), isNull);
+    expect(PuSavedServersService.list(), hasLength(1));
+  });
+
+  test('normalizes a PixelUnion subdomain, host, or URL', () {
+    expect(PuSavedServersService.normalizeHost('cabin'), 'cabin.pixelunion.eu');
+    expect(PuSavedServersService.normalizeHost('Cabin.pixelunion.eu'), 'cabin.pixelunion.eu');
+    expect(PuSavedServersService.normalizeHost('https://cabin.pixelunion.eu/api'), 'cabin.pixelunion.eu');
+    expect(PuSavedServersService.normalizeHost('example.com'), isNull);
+  });
+
   test('sign-out clears only the current server token', () async {
     await putSession(host: 'family.pixelunion.eu', token: 'token-a');
     await PuSavedServersService.recordCurrentSession();

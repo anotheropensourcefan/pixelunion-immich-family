@@ -84,6 +84,40 @@ void main() {
     await expectLater(PersonApiRepository(PeopleApi(apiClient)).merge([targetId, sourceId]), completion(2));
   });
 
+  test('PersonApiRepository.get parses a person after merge without sharing arrays', () async {
+    const personId = '11111111-1111-4111-8111-111111111111';
+    final apiClient = ApiClient(basePath: 'https://demo.immich.app/api')
+      ..client = MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'id': personId,
+            'name': 'Ada',
+            'birthDate': null,
+            'thumbnailPath': '/path',
+            'isHidden': false,
+            'updatedAt': '2026-01-01T00:00:00.000Z',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+    final person = await PersonApiRepository(PeopleApi(apiClient)).get(personId);
+
+    expect(person.id, personId);
+    expect(person.name, 'Ada');
+  });
+
+  test('PersonApiRepository.get still returns the person when the body cannot be parsed', () async {
+    const personId = '11111111-1111-4111-8111-111111111111';
+    final apiClient = ApiClient(basePath: 'https://demo.immich.app/api')
+      ..client = MockClient((request) async => http.Response('not-json', 200));
+
+    final person = await PersonApiRepository(PeopleApi(apiClient)).get(personId);
+
+    expect(person.id, personId);
+  });
+
   test('PersonApiRepository.merge still fails when the server rejects the merge', () async {
     const targetId = '11111111-1111-4111-8111-111111111111';
     const sourceId = '22222222-2222-4222-8222-222222222222';

@@ -13,7 +13,7 @@ class AutoAlbumRecord {
   const AutoAlbumRecord({
     required this.albumId,
     required this.filter,
-    this.keepManualAdds = false,
+    this.keepManualAdds = true,
     this.manualAddIds = const {},
     this.manualExcludeIds = const {},
     this.autoAddedIds = const {},

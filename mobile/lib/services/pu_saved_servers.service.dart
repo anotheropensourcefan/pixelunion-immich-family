@@ -164,6 +164,63 @@ class PuSavedServersService {
     await save(servers);
   }
 
+  /// Accepts a PixelUnion subdomain, host, or https URL.
+  static String? normalizeHost(String input) {
+    var value = input.trim().toLowerCase();
+    if (value.isEmpty) {
+      return null;
+    }
+    if (value.startsWith('https://')) {
+      value = value.substring('https://'.length);
+    } else if (value.startsWith('http://')) {
+      value = value.substring('http://'.length);
+    }
+    value = value.split('/').first;
+    if (value.contains(':')) {
+      value = value.split(':').first;
+    }
+    if (!value.contains('.')) {
+      value = '$value${PuLoginService.allowedHostSuffix}';
+    }
+    if (!PuLoginService.isAllowedHost(value)) {
+      return null;
+    }
+    return value;
+  }
+
+  /// Adds a server by hand so it can be switched to before the first login.
+  static Future<bool> addManual(String input, {String? displayName}) async {
+    final host = normalizeHost(input);
+    if (host == null) {
+      return false;
+    }
+
+    await upsert(
+      PuSavedServer(
+        host: host,
+        serverUrl: 'https://$host',
+        serverEndpoint: 'https://$host/api',
+        displayName: displayName,
+      ),
+    );
+    return true;
+  }
+
+  /// Removes a saved server. The currently active server stays in the list.
+  static Future<bool> remove(String host) async {
+    final normalized = host.toLowerCase();
+    if (normalized == currentHost()) {
+      return false;
+    }
+
+    final servers = list().where((server) => server.host != normalized).toList();
+    if (servers.length == list().length) {
+      return false;
+    }
+    await save(servers);
+    return true;
+  }
+
   /// Sign-out keeps the server in the list and drops only its saved token.
   static Future<void> clearCurrentToken() async {
     final host = currentHost();

@@ -106,5 +106,22 @@ void main() {
       final faces = await ctx.db.select(ctx.db.assetFaceEntity).get();
       expect(faces.single.personId, target.id);
     });
+
+    test('returns the face box for a person on an asset', () async {
+      final user = await ctx.newUser();
+      final person = await ctx.newPerson(ownerId: user.id, name: 'Ada');
+      final asset = await ctx.newRemoteAsset(ownerId: user.id);
+      final face = await ctx.newFace(assetId: asset.id, personId: person.id, imageWidth: 200, imageHeight: 100);
+
+      final box = await sut.getFaceForPersonOnAsset(personId: person.id, assetId: asset.id);
+
+      expect(box, isNotNull);
+      expect(box!.imageWidth, 200);
+      expect(box.imageHeight, 100);
+      expect(box.x1, face.boundingBoxX1);
+      expect(box.y1, face.boundingBoxY1);
+      expect(box.x2, face.boundingBoxX2);
+      expect(box.y2, face.boundingBoxY2);
+    });
   });
 }

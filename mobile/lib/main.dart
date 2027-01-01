@@ -305,7 +305,7 @@ class ImmichAppState extends ConsumerState<ImmichApp> with WidgetsBindingObserve
         ),
         routerConfig: router.config(
           deepLinkBuilder: _deepLinkBuilder,
-          navigatorObservers: () => [AppNavigationObserver(ref: ref), TransitioningRouteObserver()],
+          navigatorObservers: () => [AppNavigationObserver(ref: ref), TransitioningRouteObserver(), AutoRouteObserver()],
         ),
       ),
     );

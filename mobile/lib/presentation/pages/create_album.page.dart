@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/album/album_create_setup_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -188,6 +189,20 @@ class _CreateAlbumPageState extends ConsumerState<CreateAlbumPage> {
         return;
       }
 
+      final setup = await showAlbumCreateSetupSheet(context, album);
+      if (!mounted) {
+        return;
+      }
+      if (setup != null && setup != AlbumCreateSetupAction.open) {
+        await runAlbumCreateSetupAction(context, ref, album, setup);
+        if (!mounted) {
+          return;
+        }
+        if (setup == AlbumCreateSetupAction.auto) {
+          await context.maybePop();
+          return;
+        }
+      }
       unawaited(context.replaceRoute(RemoteAlbumRoute(album: album)));
     } catch (_) {
       if (!mounted) {

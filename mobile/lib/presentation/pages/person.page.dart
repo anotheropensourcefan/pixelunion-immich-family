@@ -4,25 +4,19 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/store.dart';
-import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
-import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/models/search/view_search_filter.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_option_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/search/shared_filter_timeline.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
-import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/utils/person_timeline_assets.dart';
-import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
-import 'package:immich_mobile/utils/error_handler.dart';
 import 'package:immich_mobile/utils/people.utils.dart';
-import 'package:immich_mobile/utils/person_avatar.dart';
 import 'package:immich_mobile/widgets/common/person_sliver_app_bar.dart';
 
 @RoutePage()
@@ -75,44 +69,18 @@ class _PersonPageState extends ConsumerState<PersonPage> {
     }
   }
 
-  Future<void> handleSelectFeaturedPhoto(BuildContext context) async {
-    final asset = await context.pushRoute<BaseAsset>(PersonFeaturedPhotoRoute(person: _currentPerson));
-    final assetId = featuredPhotoAssetId(remoteId: asset?.remoteId);
-    if (assetId == null || !mounted) {
-      return;
-    }
-
-    try {
-      final updated = await ref.read(Store.people).updateFeatureFace(_currentPerson.id, assetId);
-      unawaited(_syncAfterFeaturedPhoto());
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _person = updated;
-      });
-      ref.read(toastServiceProvider).success(this.context.t.feature_photo_updated);
-    } catch (error, stack) {
-      handleError(error, stack: stack, description: 'Failed to set featured photo');
-    }
-  }
-
-  Future<void> _syncAfterFeaturedPhoto() async {
-    try {
-      await ref.read(syncStreamServiceProvider).sync();
-    } catch (_) {
-      // The featured photo is already saved; a later sync will refresh people.
-    }
-  }
-
   Future<void> handleMergePeople(BuildContext context) async {
     final merged = await context.pushRoute<Person>(PersonMergeRoute(person: _currentPerson));
     if (merged == null || !mounted) {
       return;
     }
 
+    await _showMergedPerson(merged);
+  }
+
+  Future<void> _showMergedPerson(Person merged) async {
     if (merged.id != _person.id) {
-      await this.context.replaceRoute(PersonRoute(person: merged));
+      await context.replaceRoute(PersonRoute(person: merged));
       return;
     }
 
@@ -139,12 +107,6 @@ class _PersonPageState extends ConsumerState<PersonPage> {
             await handleEditBirthday(context);
             ContextHelper(context).pop();
           },
-          onSelectFeaturedPhoto: readonly
-              ? null
-              : () async {
-                  ContextHelper(context).pop();
-                  await handleSelectFeaturedPhoto(this.context);
-                },
           onMergePeople: readonly
               ? null
               : () async {
@@ -159,9 +121,20 @@ class _PersonPageState extends ConsumerState<PersonPage> {
 
   @override
   Widget build(BuildContext context) {
-    final person = ref.watch(Store.people.byId(_person.id)).valueOrNull ?? _person;
+    final livePerson = ref.watch(Store.people.byId(_person.id));
+    if (livePerson.hasValue && livePerson.valueOrNull == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.maybePop();
+        }
+      });
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final person = livePerson.valueOrNull ?? _person;
 
     return SharedFilterTimeline(
+      key: ValueKey(person.id),
       preset: personViewSearchFilter(person),
       origin: TimelineOrigin.person,
       createDefaultTimeline: (ref) {

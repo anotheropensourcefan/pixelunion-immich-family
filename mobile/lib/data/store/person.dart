@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/server/person.dart';
 import 'package:immich_mobile/data/store/user_metadata.dart';
 import 'package:immich_mobile/data/store/util/cache.dart';
+import 'package:immich_mobile/domain/models/people_sort.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/utils/debug_print.dart';
@@ -28,6 +29,9 @@ extension type const PersonStore._(Provider<PersonMutations> _provider) implemen
   ///
   /// **NOTE:** This only hits the local DB
   AutoDisposeStreamProvider<List<Person>> all() => _allProvider;
+
+  /// People with photo counts and newest photo dates, for Library > People sorting.
+  AutoDisposeStreamProvider<List<PersonCollectionItem>> allWithStats() => _allWithStatsProvider;
 }
 
 final _peopleDb = driftProvider.select((db) => db.peopleDatabaseRepository);
@@ -49,6 +53,12 @@ final _allProvider = StreamProvider.autoDispose<List<Person>>((ref) async* {
       .distinct(const ListEquality<Person>().equals);
 });
 
+final _allWithStatsProvider = StreamProvider.autoDispose<List<PersonCollectionItem>>((ref) async* {
+  final prefs = await ref.watch(UserMetadataStore.instance.preferences().future);
+
+  yield* ref.watch(_peopleDb).watchAllWithStats(minFaces: prefs?.minimumFaces ?? 3);
+});
+
 /// Local preview of a newly chosen featured photo, keyed by person id.
 ///
 /// The server generates the cropped face thumbnail asynchronously, so avatars
@@ -66,6 +76,11 @@ class PersonMutations extends StoreMutations {
   /// People present on [assetId], read once from the local DB.
   Future<List<Person>> peopleOnAsset(String assetId) {
     return read(_peopleDb).getPeopleForAsset(assetId);
+  }
+
+  /// Visible face box for [personId] on [assetId], if the local DB has one.
+  Future<FaceBox?> faceOnAsset({required String personId, required String assetId}) {
+    return read(_peopleDb).getFaceForPersonOnAsset(personId: personId, assetId: assetId);
   }
 
   /// Update a person's name
@@ -109,6 +124,16 @@ class PersonMutations extends StoreMutations {
       target = await read(personApiRepositoryProvider).get(targetId);
     } catch (_) {
       target = await read(_peopleDb).get(targetId) ?? Person(id: targetId, name: '');
+    }
+
+    final localTarget = await read(_peopleDb).get(targetId);
+    if (localTarget != null && target.name.isEmpty && localTarget.name.isNotEmpty) {
+      target = localTarget.copyWith(
+        birthDate: target.birthDate ?? localTarget.birthDate,
+        updatedAt: target.updatedAt ?? localTarget.updatedAt,
+      );
+    } else if (target.id.isEmpty) {
+      target = localTarget ?? Person(id: targetId, name: target.name);
     }
 
     try {

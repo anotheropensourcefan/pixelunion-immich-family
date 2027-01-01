@@ -37,6 +37,7 @@ abstract class RemoteAlbumState with _$RemoteAlbumState {
 class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
   late RemoteAlbumService _remoteAlbumService;
   final _logger = Logger('RemoteAlbumNotifier');
+  bool _ensuringParentAlbums = false;
 
   @override
   RemoteAlbumState build() {
@@ -70,6 +71,37 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
       await _getAll();
     } catch (error, stack) {
       _logger.warning('Failed to sync favorites companion albums', error, stack);
+    }
+    await _ensureMissingParentAlbums();
+  }
+
+  Future<void> _ensureMissingParentAlbums() async {
+    if (_ensuringParentAlbums) {
+      return;
+    }
+
+    final currentUser = ref.read(currentUserProvider);
+    if (currentUser == null) {
+      return;
+    }
+
+    _ensuringParentAlbums = true;
+    try {
+      final companionIndex = ref.read(companionAlbumIndexProvider);
+      final created = await ref
+          .read(subalbumServiceProvider)
+          .ensureMissingParents(
+            albums: state.albums,
+            owner: currentUser,
+            skip: (album) => companionIndex.isCompanion(album.id),
+          );
+      if (created) {
+        await _getAll();
+      }
+    } catch (error, stack) {
+      _logger.warning('Failed to create missing parent albums', error, stack);
+    } finally {
+      _ensuringParentAlbums = false;
     }
   }
 
@@ -120,6 +152,7 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
       );
 
       state = state.copyWith(albums: [...state.albums, album]);
+      await _ensureMissingParentAlbums();
 
       return album;
     } catch (error, stack) {
@@ -151,6 +184,7 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
       );
 
       state = state.copyWith(albums: [...state.albums, album]);
+      await _ensureMissingParentAlbums();
 
       if (candidates.localAssetsToUpload.isNotEmpty) {
         unawaited(

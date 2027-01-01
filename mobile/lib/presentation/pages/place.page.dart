@@ -2,25 +2,32 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/place_sort.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/pages/common/large_leading_tile.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
+import 'package:immich_mobile/presentation/widgets/places/place_sort_button.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/library_sort.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/common/search_field.dart';
 import 'package:immich_mobile/widgets/map/map_thumbnail.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 @RoutePage()
-class PlacePage extends StatelessWidget {
+class PlacePage extends ConsumerWidget {
   const PlacePage({super.key, this.currentLocation});
 
   final LatLng? currentLocation;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ValueNotifier<String?> search = ValueNotifier(null);
+    final sortedLocation = ref.watch(placesCurrentLocationProvider);
+    final mapLocation =
+        currentLocation ??
+        (sortedLocation == null ? null : LatLng(sortedLocation.latitude, sortedLocation.longitude));
 
     return Scaffold(
       body: ValueListenableBuilder(
@@ -29,7 +36,8 @@ class PlacePage extends StatelessWidget {
           return CustomScrollView(
             slivers: [
               _PlaceSliverAppBar(search: search),
-              _Map(search: search, currentLocation: currentLocation),
+              _Map(search: search, currentLocation: mapLocation),
+              const _SortBar(),
               _PlaceList(search: search),
             ],
           );
@@ -107,6 +115,20 @@ class _Map extends StatelessWidget {
   }
 }
 
+class _SortBar extends StatelessWidget {
+  const _SortBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SliverPadding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+      sliver: SliverToBoxAdapter(
+        child: Align(alignment: Alignment.centerLeft, child: PlaceSortButton()),
+      ),
+    );
+  }
+}
+
 class _PlaceList extends ConsumerWidget {
   const _PlaceList({required this.search});
 
@@ -115,6 +137,8 @@ class _PlaceList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final places = ref.watch(placesProvider);
+    final sort = ref.watch(placeSortProvider);
+    final location = ref.watch(placesCurrentLocationProvider);
 
     return places.when(
       loading: () => const SliverToBoxAdapter(
@@ -134,20 +158,21 @@ class _PlaceList extends ConsumerWidget {
         ),
       ),
       data: (places) {
-        final List<(String, String)> filtered;
+        final List<PlaceSummary> filtered;
         if (search.value != null) {
           filtered = places.where((place) {
-            return place.$1.toLowerCase().contains(search.value!.toLowerCase());
+            return place.city.toLowerCase().contains(search.value!.toLowerCase());
           }).toList();
         } else {
           filtered = places;
         }
+        final sorted = sort.apply(filtered, currentLocation: location);
 
         return SliverList.builder(
-          itemCount: filtered.length,
+          itemCount: sorted.length,
           itemBuilder: (context, index) {
-            final place = filtered[index];
-            return _PlaceTile(place: place);
+            final place = sorted[index];
+            return _PlaceTile(place: place, sortMode: sort.mode, currentLocation: location);
           },
         );
       },
@@ -156,23 +181,41 @@ class _PlaceList extends ConsumerWidget {
 }
 
 class _PlaceTile extends StatelessWidget {
-  const _PlaceTile({required this.place});
+  const _PlaceTile({required this.place, required this.sortMode, this.currentLocation});
 
-  final (String, String) place;
+  final PlaceSummary place;
+  final PlaceSortMode sortMode;
+  final GeoPoint? currentLocation;
 
   @override
   Widget build(BuildContext context) {
     return LargeLeadingTile(
-      onTap: () => context.pushRoute(PlaceDetailRoute(place: place.$1)),
-      title: Text(place.$1, style: context.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500)),
+      onTap: () => context.pushRoute(PlaceDetailRoute(place: place.city)),
+      title: Text(place.city, style: context.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500)),
+      subtitle: _subtitle(context),
       leading: ClipRRect(
         borderRadius: const BorderRadius.all(Radius.circular(20)),
         child: SizedBox(
           width: 80,
           height: 80,
-          child: Thumbnail.remote(remoteId: place.$2, fit: BoxFit.cover, thumbhash: ""),
+          child: Thumbnail.remote(remoteId: place.thumbnailAssetId, fit: BoxFit.cover, thumbhash: ""),
         ),
       ),
     );
+  }
+
+  Widget? _subtitle(BuildContext context) {
+    final text = switch (sortMode) {
+      PlaceSortMode.closest => () {
+        final km = distanceKm(place, currentLocation);
+        return km == null ? null : context.t.places_distance_km(km: formatDistanceKm(km));
+      }(),
+      PlaceSortMode.itemCount => context.t.items_count(count: place.assetCount),
+      PlaceSortMode.newestPhoto => null,
+    };
+    if (text == null) {
+      return null;
+    }
+    return Text(text, style: context.textTheme.labelMedium);
   }
 }

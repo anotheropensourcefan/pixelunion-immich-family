@@ -471,11 +471,22 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
       ..groupBy([dateExp])
       ..orderBy([OrderingTerm.desc(dateExp)]);
 
-    return query.map((row) {
-      final timeline = row.read(dateExp)!.truncateDate(groupBy);
-      final assetCount = row.read(assetCountExp)!;
-      return TimeBucket(date: timeline, assetCount: assetCount);
-    }).watch();
+    return query
+        .map((row) {
+          final rawDate = row.read(dateExp);
+          final assetCount = row.read(assetCountExp) ?? 0;
+          if (rawDate == null || assetCount <= 0) {
+            return null;
+          }
+
+          try {
+            return TimeBucket(date: rawDate.truncateDate(groupBy), assetCount: assetCount);
+          } catch (_) {
+            return null;
+          }
+        })
+        .watch()
+        .map((buckets) => buckets.whereType<TimeBucket>().toList());
   }
 
   Future<List<BaseAsset>> _getPersonBucketAssets(

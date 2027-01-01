@@ -66,3 +66,30 @@ jobs:
           test/unit/auto_album/auto_album_filter_codec_test.dart
           test/unit/search/local_search_filter_test.dart
           test/unit/search/view_search_filter_test.dart
+          test/presentation/widgets/people/profile_picture_target_sheet_test.dart
+          test/unit/utils/face_crop_test.dart
+          test/unit/person_merge_parse_test.dart
+          test/unit/presentation/actions/set_profile_picture_action_test.dart
+          test/unit/utils/person_avatar_test.dart
+          test/unit/person_update_parse_test.dart
+          test/utils_legacy/action_button_utils_test.dart
+          test/medium/repositories/people_repository_test.dart
+          test/medium/utils/person_timeline_assets_test.dart
+          test/data/store/person_store_test.dart
+          test/unit/utils/album_hidden_description_test.dart
+          test/unit/utils/album_favorites_rename_test.dart
+          test/unit/utils/companion_album_test.dart
+          test/unit/services/companion_album_service_test.dart
+          test/unit/auto_album/auto_album_service_test.dart
+          test/unit/auto_album/auto_album_membership_test.dart
+          test/unit/services/album_folder_sync_service_test.dart
+          test/unit/people/people_sort_test.dart
+          test/unit/places/place_sort_test.dart
+          test/unit/album/local_album_sort_test.dart
+          test/medium/repositories/people_collection_stats_test.dart
+          test/medium/repositories/place_summaries_test.dart
+          test/widgets/people/people_sort_button_test.dart
+          test/widgets/places/place_sort_button_test.dart
+          test/widgets/settings/accessible_servers_settings_test.dart
+          test/unit/utils/subalbum_name_test.dart
+          test/unit/services/subalbum_service_test.dart
