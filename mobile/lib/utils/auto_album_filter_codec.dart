@@ -38,17 +38,21 @@ Map<String, dynamic> encodeSearchFilter(SearchFilter filter) {
       'takenBefore': filter.date.takenBefore?.toIso8601String(),
       'takenAfter': filter.date.takenAfter?.toIso8601String(),
       'mode': filter.date.mode.name,
+      'archive': filter.archiveFilter.name,
     },
     'rating': {
       'hasValue': filter.rating.rating.isSome,
       'value': filter.rating.rating.unwrapOrNull,
       'mode': filter.rating.mode.name,
+      'compares': [for (final compare in filter.rating.effectiveCompares) compare.name],
+      'favorite': filter.favoriteFilter.name,
     },
     'display': {
-      'notInAlbum': filter.display.notInAlbum.name,
-      'archive': filter.display.archive.name,
-      'favorite': filter.display.favorite.name,
+      'notInAlbum': filter.syncedDisplay().display.notInAlbum.name,
+      'archive': filter.archiveFilter.name,
+      'favorite': filter.favoriteFilter.name,
     },
+    'inAlbum': filter.inAlbumFilter.name,
     'mediaType': filter.mediaType.name,
     'mediaTypeMode': filter.mediaTypeMode.name,
     'onlyThisPerson': filter.onlyThisPerson,
@@ -56,8 +60,11 @@ Map<String, dynamic> encodeSearchFilter(SearchFilter filter) {
     'sharedWithMe': filter.sharedWithMe,
     'sharedWithUserId': filter.sharedWithUserId,
     'sharedWithUserName': filter.sharedWithUserName,
+    'sharedWithMode': filter.sharedWithMode.name,
     'iAmRole': filter.iAmRole?.name,
+    'iAmMode': filter.iAmMode.name,
     'resolvedAccessAlbumIds': filter.resolvedAccessAlbumIds,
+    'resolvedExcludedAccessAlbumIds': filter.resolvedExcludedAccessAlbumIds,
   };
 }
 
@@ -110,16 +117,29 @@ SearchFilter decodeSearchFilter(Map<String, dynamic> json) {
       takenBefore: _date(date['takenBefore']),
       takenAfter: _date(date['takenAfter']),
       mode: _matchMode(date['mode']),
+      archive: date['archive'] != null ? _displayMode(date['archive']) : _displayMode(display['archive']),
     ),
     rating: SearchRatingFilter(
       rating: rating['hasValue'] == true ? Option<int?>.some(rating['value'] as int?) : const Option.none(),
       mode: _matchMode(rating['mode']),
+      compares: {
+        for (final item in rating['compares'] as List? ?? const [])
+          if (_ratingCompare(item) != null) _ratingCompare(item)!,
+      },
+      favorite: rating['favorite'] != null ? _displayMode(rating['favorite']) : _displayMode(display['favorite']),
     ),
     display: SearchDisplayFilters(
       notInAlbum: _displayMode(display['notInAlbum']),
       archive: _displayMode(display['archive']),
       favorite: _displayMode(display['favorite']),
     ),
+    inAlbum: json['inAlbum'] != null
+        ? _displayMode(json['inAlbum'])
+        : switch (_displayMode(display['notInAlbum'])) {
+            SearchDisplayMode.include => SearchDisplayMode.exclude,
+            SearchDisplayMode.exclude => SearchDisplayMode.include,
+            SearchDisplayMode.off => SearchDisplayMode.off,
+          },
     mediaType: _assetType(json['mediaType']),
     mediaTypeMode: _matchMode(json['mediaTypeMode']),
     onlyThisPerson: json['onlyThisPerson'] as bool? ?? false,
@@ -127,9 +147,14 @@ SearchFilter decodeSearchFilter(Map<String, dynamic> json) {
     sharedWithMe: json['sharedWithMe'] as bool? ?? false,
     sharedWithUserId: json['sharedWithUserId'] as String?,
     sharedWithUserName: json['sharedWithUserName'] as String?,
+    sharedWithMode: _matchMode(json['sharedWithMode']),
     iAmRole: _albumRole(json['iAmRole']),
+    iAmMode: _matchMode(json['iAmMode']),
     resolvedAccessAlbumIds: [for (final id in json['resolvedAccessAlbumIds'] as List? ?? const []) id as String],
-  );
+    resolvedExcludedAccessAlbumIds: [
+      for (final id in json['resolvedExcludedAccessAlbumIds'] as List? ?? const []) id as String,
+    ],
+  ).syncedDisplay();
 }
 
 AlbumUserRole? _albumRole(Object? value) {
@@ -146,6 +171,18 @@ AlbumUserRole? _albumRole(Object? value) {
 
 SearchMatchMode _matchMode(Object? value) {
   return SearchMatchMode.values.firstWhere((mode) => mode.name == value, orElse: () => SearchMatchMode.include);
+}
+
+SearchRatingCompare? _ratingCompare(Object? value) {
+  if (value is! String) {
+    return null;
+  }
+  for (final compare in SearchRatingCompare.values) {
+    if (compare.name == value) {
+      return compare;
+    }
+  }
+  return null;
 }
 
 SearchDisplayMode _displayMode(Object? value) {

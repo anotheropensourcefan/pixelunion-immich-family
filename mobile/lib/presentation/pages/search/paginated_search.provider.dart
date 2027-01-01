@@ -76,7 +76,7 @@ class PaginatedSearchNotifier extends StateNotifier<SearchState> {
       _results = [..._results, ...result.assets];
       _nextPage = result.nextPage;
       _emit(const {});
-      _watchDeletedIds(filter.display.isArchive ? AssetVisibility.archive : AssetVisibility.timeline);
+      _watchDeletedIds(filter.isArchive ? AssetVisibility.archive : AssetVisibility.timeline);
     } finally {
       _loadCompleter?.complete();
       _loadCompleter = null;

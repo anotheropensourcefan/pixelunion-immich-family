@@ -219,7 +219,7 @@ This section merges items 5, 6, and 7, plus the filter tweaks from the 2027-01-0
 - Item 6: Combiner des filtres : 1 album + 1 autre album + les favs + 1 personne
 - Item 7: Pouvoir exclure, pouvoir dire 'seulement ça' (pour 1 personne, donc exclure les autres) ; pouvoir tout exclure et donc avoir les photos sans personne
 
-**Status:** Earlier Search filters, person include/exclude, and album-list **All** / **Shared with** / **I am** are in the app. Latest device test (2027-01-01) asked for one shared filter system. Same filters on Search, album views, people views, places views, and favorites view. The current view pre-sets its own filter, and the other filters stay available. Star rating, Favorites, In an album, In archive, **Shared with**, and **I am** tweaks are requested. Those requested changes are not done. **Existing API / Local.**
+**Status:** Implementation is in the app. Search, album views, people views, places views, and favorites view share one filter system. The current view pre-sets its own filter, and the other filters stay available. Star rating uses stars with `-` / `=` / `+`. Favorites live in Star rating, In an album lives in Albums, and In archive lives in Date. **Shared with** and **I am** have include/exclude on the album list and on every photo view that has filters. Device retest is still needed. **Existing API / Local.**
 
 **Device test**
 
@@ -234,14 +234,14 @@ This section merges items 5, 6, and 7, plus the filter tweaks from the 2027-01-0
 - Album page shows shared-user avatars ([`mobile/lib/widgets/album/remote_album_shared_user_icons.dart`](mobile/lib/widgets/album/remote_album_shared_user_icons.dart)).
 - Album options lists names, emails, and roles ([`mobile/lib/presentation/pages/album_options.page.dart`](mobile/lib/presentation/pages/album_options.page.dart)).
 - Album list tiles and grid cards show access avatars and roles ([`mobile/lib/presentation/widgets/album/album_tile.dart`](mobile/lib/presentation/widgets/album/album_tile.dart), [`mobile/lib/presentation/widgets/album/album_selector.widget.dart`](mobile/lib/presentation/widgets/album/album_selector.widget.dart)).
-- Albums-tab filters are **All**, **Shared with**, and **I am**. **Shared with** opens me plus the people list. **I am** opens owner, editor, or viewer. The same query uses local `remoteAlbumUser`. Those two access filters do not yet have include/exclude.
+- Albums-tab filters are **All**, **Shared with**, and **I am**. **Shared with** opens me plus the people list. **I am** opens owner, editor, or viewer. The same query uses local `remoteAlbumUser`. Those two access filters have include/exclude.
 - Companion albums stay hidden on the Albums tab when their parent is visible. Item 11 covers Auto / Sync on the album list.
 - Mobile Search combines people, albums, favorites, tags, dates, location, camera, media type, star rating, **Shared with**, and **I am** ([`mobile/lib/models/search/search_filter.model.dart`](mobile/lib/models/search/search_filter.model.dart), [`mobile/lib/presentation/pages/search/search.page.dart`](mobile/lib/presentation/pages/search/search.page.dart)).
 - Search pickers have an Include / Exclude switch. Selected people keep their mode, so include and exclude can mix. “Only this person” includes that person and excludes every other known person. “Photos with no person” sends `hasPeople: { eq: false }`.
-- Star rating on Search still uses numbers and Include/Exclude. Favorites, archive, and not-in-any-album still live under Display options.
+- Star rating uses stars and `-` / `=` / `+`, and several of those can be selected together. Favorites include/exclude lives in Star rating. In an album include/exclude lives in Albums. In archive include/exclude lives in Date. Display options is gone.
 - Metadata Search sends structured `filter`. Included albums use `albumIds.all`. Access filters first resolve matching album ids from local `remoteAlbumUser`, then restrict Search to those albums ([`mobile/lib/domain/services/search.service.dart`](mobile/lib/domain/services/search.service.dart), [`mobile/lib/models/search/structured_search_filter.dart`](mobile/lib/models/search/structured_search_filter.dart)).
 - If the Search is only **Shared with** / **I am**, the app can load matching photos from the local database.
-- Album views, people views, places views, and favorites view do not yet offer this same filter set.
+- Album views, people views, places views, and favorites view offer the same filter chips. Opening Albums > an album pre-sets that album. A person view pre-sets that person. A place view pre-sets that place. Favorites view pre-sets Favorites. Extra filters then apply on the current view.
 - CLIP / context Search still has the ranked-page limit described in item 11.
 
 **How it should look**
@@ -282,7 +282,7 @@ Latest follow-up: one shared filter system, with the tweaks above. Album-list Au
 
 ## 6. Combined filters: album + another album + favorites + a person
 
-**Status:** Merged into item 5. Search can already combine albums, favorites, people, **Shared with**, and **I am**. The requested shared filter system is not done.
+**Status:** Merged into item 5. Search, album views, people views, places views, and favorites view share one filter system. Device retest is still needed.
 
 **Device test:** Earlier pass was brilliant. Follow-up asked for Search **Shared with** and **I am**. Those filters are now in the app. Device retest is still needed.
 
@@ -292,7 +292,7 @@ Latest follow-up: one shared filter system, with the tweaks above. Album-list Au
 
 ## 7. Exclude a person, “only this person”, photos with no person
 
-**Status:** Merged into item 5. Search can include or exclude people, keep only one person, and find photos with no person. Spreading that shared filter system to the other views is not done.
+**Status:** Merged into item 5. Person include/exclude, only-this-person, and photos with no person stay on the shared filter system, including album, people, places, and favorites views. Device retest is still needed.
 
 **Device test:** Awesome.
 

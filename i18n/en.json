@@ -2221,6 +2221,8 @@
   "search_filter_excluded": "−{name}",
   "search_filter_filename": "Search by file name",
   "search_filter_i_am": "I am",
+  "search_filter_in_album": "In an album",
+  "search_filter_in_archive": "In archive",
   "search_filter_include": "Include",
   "search_filter_location": "Location",
   "search_filter_location_description": "Search for photos taken in a specific city, country, or location.",

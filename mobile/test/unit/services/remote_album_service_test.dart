@@ -109,6 +109,34 @@ void main() {
 
         expect(result.map((album) => album.id), [ownedAlbum.id, editorAlbum.id, viewerAlbum.id]);
       });
+
+      test('excludes albums shared with the current user', () {
+        final result = sut.searchAlbums(
+          albums,
+          '',
+          owner.id,
+          QuickFilterMode.sharedWithMe,
+          access,
+          null,
+          true,
+        );
+
+        expect(result.map((album) => album.id), [ownedAlbum.id]);
+      });
+
+      test('excludes albums where the current user is owner', () {
+        final result = sut.searchAlbums(
+          albums,
+          '',
+          owner.id,
+          QuickFilterMode.myAlbums,
+          access,
+          null,
+          true,
+        );
+
+        expect(result.map((album) => album.id), [editorAlbum.id, viewerAlbum.id]);
+      });
     });
 
     group('addUsers', () {

@@ -78,25 +78,61 @@ class SearchService {
       return null;
     }
 
-    final albumIds = await loadAlbumIds(
-      currentUserId: userId,
-      sharedWithMe: filter.sharedWithMe,
-      sharedWithUserId: filter.sharedWithUserId,
-      iAmRole: filter.iAmRole,
-    );
-    if (albumIds.isEmpty) {
+    List<String>? included;
+    final excluded = <String>{};
+
+    Future<List<String>> loadShared() {
+      return loadAlbumIds(
+        currentUserId: userId,
+        sharedWithMe: filter.sharedWithMe,
+        sharedWithUserId: filter.sharedWithUserId,
+      );
+    }
+
+    Future<List<String>> loadIAm() {
+      return loadAlbumIds(currentUserId: userId, sharedWithMe: false, iAmRole: filter.iAmRole);
+    }
+
+    if (filter.hasSharedWithFilter) {
+      final albumIds = await loadShared();
+      if (filter.sharedWithMode == SearchMatchMode.exclude) {
+        excluded.addAll(albumIds);
+      } else {
+        included = albumIds;
+      }
+    }
+
+    if (filter.hasIAmFilter) {
+      final albumIds = await loadIAm();
+      if (filter.iAmMode == SearchMatchMode.exclude) {
+        excluded.addAll(albumIds);
+      } else if (included == null) {
+        included = albumIds;
+      } else {
+        included = included.toSet().intersection(albumIds.toSet()).toList();
+      }
+    }
+
+    if (included != null && included.isEmpty) {
       return null;
     }
 
-    if (filter.isAlbumAccessOnly && _loadAccessAssets != null) {
+    final includeOnly = included != null && excluded.isEmpty && !filter.hasAccessExclude;
+    if (includeOnly && filter.isAlbumAccessOnly && _loadAccessAssets != null) {
       if (pageToken.isNotEmpty) {
         return (filter: filter, localResult: const SearchResult(assets: [], nextPage: null));
       }
 
-      final assets = await _loadAccessAssets(albumIds, archive: filter.display.isArchive);
+      final assets = await _loadAccessAssets(included, archive: filter.isArchive);
       return (filter: filter, localResult: SearchResult(assets: assets, nextPage: null));
     }
 
-    return (filter: filter.copyWith(resolvedAccessAlbumIds: albumIds), localResult: null);
+    return (
+      filter: filter.copyWith(
+        resolvedAccessAlbumIds: included ?? const <String>[],
+        resolvedExcludedAccessAlbumIds: excluded.toList(),
+      ),
+      localResult: null,
+    );
   }
 }

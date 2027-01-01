@@ -85,7 +85,7 @@ void main() {
       () => context.service.album.service.sortAlbums(any(), any(), isReverse: any(named: 'isReverse')),
     ).thenAnswer((invocation) async => invocation.positionalArguments.first as List<RemoteAlbum>);
     when(
-      () => context.service.album.service.searchAlbums(any(), any(), any(), any(), any(), any()),
+      () => context.service.album.service.searchAlbums(any(), any(), any(), any(), any(), any(), any()),
     ).thenAnswer((invocation) => invocation.positionalArguments.first as List<RemoteAlbum>);
   });
 

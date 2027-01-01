@@ -85,17 +85,94 @@ api.EnumFilterAssetType? typeFilter(AssetType mediaType, SearchMatchMode mode) {
 }
 
 api.NumberFilterNullable? ratingFilter(SearchRatingFilter rating) {
-  if (rating.rating.isNone) {
+  if (!rating.isRatingSet) {
     return null;
   }
 
+  final compares = rating.effectiveCompares;
   final value = rating.rating.unwrapOrNull?.toDouble();
-  return api.NumberFilterNullable(
-    eq: rating.mode == SearchMatchMode.include ? api.Optional.present(value) : const api.Optional.absent(),
-    in_: const api.Optional.absent(),
-    ne: rating.mode == SearchMatchMode.exclude ? api.Optional.present(value) : const api.Optional.absent(),
-    notIn: const api.Optional.absent(),
-  );
+  final less = compares.contains(SearchRatingCompare.less);
+  final equal = compares.contains(SearchRatingCompare.equal);
+  final greater = compares.contains(SearchRatingCompare.greater);
+
+  if (less && equal && greater) {
+    return null;
+  }
+
+  if (value == null) {
+    if (equal && !less && !greater) {
+      return api.NumberFilterNullable(
+        eq: api.Optional.present(null),
+        in_: const api.Optional.absent(),
+        ne: const api.Optional.absent(),
+        notIn: const api.Optional.absent(),
+      );
+    }
+    if (!equal && (less || greater)) {
+      return api.NumberFilterNullable(
+        eq: const api.Optional.absent(),
+        in_: const api.Optional.absent(),
+        ne: api.Optional.present(null),
+        notIn: const api.Optional.absent(),
+      );
+    }
+    return null;
+  }
+
+  if (equal && !less && !greater) {
+    return api.NumberFilterNullable(
+      eq: api.Optional.present(value),
+      in_: const api.Optional.absent(),
+      ne: const api.Optional.absent(),
+      notIn: const api.Optional.absent(),
+    );
+  }
+  if (greater && !less && !equal) {
+    return api.NumberFilterNullable(
+      eq: const api.Optional.absent(),
+      gt: api.Optional.present(value),
+      in_: const api.Optional.absent(),
+      ne: const api.Optional.absent(),
+      notIn: const api.Optional.absent(),
+    );
+  }
+  if (less && !greater && !equal) {
+    return api.NumberFilterNullable(
+      eq: const api.Optional.absent(),
+      lt: api.Optional.present(value),
+      in_: const api.Optional.absent(),
+      ne: const api.Optional.absent(),
+      notIn: const api.Optional.absent(),
+    );
+  }
+  if (equal && greater && !less) {
+    return api.NumberFilterNullable(
+      eq: const api.Optional.absent(),
+      gte: api.Optional.present(value),
+      in_: const api.Optional.absent(),
+      ne: const api.Optional.absent(),
+      notIn: const api.Optional.absent(),
+    );
+  }
+  if (equal && less && !greater) {
+    return api.NumberFilterNullable(
+      eq: const api.Optional.absent(),
+      lte: api.Optional.present(value),
+      in_: const api.Optional.absent(),
+      ne: const api.Optional.absent(),
+      notIn: const api.Optional.absent(),
+    );
+  }
+  if (less && greater && !equal) {
+    return api.NumberFilterNullable(
+      eq: const api.Optional.absent(),
+      in_: const api.Optional.absent(),
+      ne: api.Optional.present(value),
+      notIn: const api.Optional.absent(),
+    );
+  }
+
+  return null;
 }
 
 ({List<String> included, List<String> excluded}) personIdsForFilter(
@@ -130,6 +207,7 @@ api.SearchFilter toStructuredSearchFilter(SearchFilter filter, {List<String> all
   final excludedAlbums = [
     for (final selection in filter.albums)
       if (selection.mode == SearchMatchMode.exclude) selection.album.id,
+    ...filter.resolvedExcludedAccessAlbumIds,
   ];
   final accessAlbums = filter.resolvedAccessAlbumIds;
   final includedTags = [
@@ -141,7 +219,7 @@ api.SearchFilter toStructuredSearchFilter(SearchFilter filter, {List<String> all
       if (selection.mode == SearchMatchMode.exclude) selection.tag.id,
   ];
   final dateBranches = excludedDateBranches(filter.date);
-  final visibility = filter.display.isArchive ? api.AssetVisibility.archive : api.AssetVisibility.timeline;
+  final visibility = filter.isArchive ? api.AssetVisibility.archive : api.AssetVisibility.timeline;
 
   return api.SearchFilter(
     albumIds: _optional(idsFilter(all: includedAlbums, any: accessAlbums, none: excludedAlbums)),
@@ -155,13 +233,13 @@ api.SearchFilter toStructuredSearchFilter(SearchFilter filter, {List<String> all
         ? api.Optional.present(stringEqualsOrNot(filter.location.country!, filter.location.mode))
         : const api.Optional.absent(),
     description: _optional(patternContains(filter.description, filter.descriptionMode)),
-    hasAlbums: switch (filter.display.notInAlbum) {
-      SearchDisplayMode.include => api.Optional.present(api.BoolFilter(eq: false)),
-      SearchDisplayMode.exclude => api.Optional.present(api.BoolFilter(eq: true)),
+    hasAlbums: switch (filter.inAlbumFilter) {
+      SearchDisplayMode.include => api.Optional.present(api.BoolFilter(eq: true)),
+      SearchDisplayMode.exclude => api.Optional.present(api.BoolFilter(eq: false)),
       SearchDisplayMode.off => const api.Optional.absent(),
     },
     hasPeople: filter.noPeople ? api.Optional.present(api.BoolFilter(eq: false)) : const api.Optional.absent(),
-    isFavorite: switch (filter.display.favorite) {
+    isFavorite: switch (filter.favoriteFilter) {
       SearchDisplayMode.include => api.Optional.present(api.BoolFilter(eq: true)),
       SearchDisplayMode.exclude => api.Optional.present(api.BoolFilter(eq: false)),
       SearchDisplayMode.off => const api.Optional.absent(),

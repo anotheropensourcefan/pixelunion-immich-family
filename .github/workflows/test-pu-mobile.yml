@@ -56,6 +56,16 @@ jobs:
           test/unit/filename_date/filename_date_repair_service_test.dart
           test/widgets/filename_date/filename_date_repair_page_test.dart
           test/presentation/pages/whats_new_page_test.dart
+          test/presentation/pages/search_page_test.dart
+          test/presentation/widgets/search/album_picker_test.dart
+          test/presentation/widgets/search/star_rating_picker_test.dart
+          test/unit/models/search_filter_test.dart
+          test/unit/models/structured_search_filter_test.dart
+          test/unit/services/search_access_filter_test.dart
+          test/unit/services/remote_album_service_test.dart
+          test/unit/auto_album/auto_album_filter_codec_test.dart
+          test/unit/search/local_search_filter_test.dart
+          test/unit/search/view_search_filter_test.dart
           test/presentation/widgets/people/profile_picture_target_sheet_test.dart
           test/unit/utils/face_crop_test.dart
           test/unit/person_merge_parse_test.dart

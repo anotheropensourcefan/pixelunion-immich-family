@@ -112,8 +112,17 @@ class RemoteAlbumNotifier extends Notifier<RemoteAlbumState> {
     QuickFilterMode filterMode = QuickFilterMode.all,
     AlbumAccessIndex? access,
     String? sharedWithUserId,
+    bool accessExclude = false,
   ]) {
-    return _remoteAlbumService.searchAlbums(albums, query, userId, filterMode, access, sharedWithUserId);
+    return _remoteAlbumService.searchAlbums(
+      albums,
+      query,
+      userId,
+      filterMode,
+      access,
+      sharedWithUserId,
+      accessExclude,
+    );
   }
 
   Future<List<RemoteAlbum>> sortAlbums(

@@ -12,6 +12,8 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/albums/album_search.model.dart';
+import 'package:immich_mobile/models/search/search_filter.model.dart';
+import 'package:immich_mobile/widgets/search/search_filter/match_mode_toggle.dart';
 import 'package:immich_mobile/presentation/pages/user_selection.page.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_access_avatars.widget.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_tile.dart';
@@ -111,6 +113,9 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
         sharedWithUserId = null;
         sharedWithUserName = null;
       }
+      if (mode == QuickFilterMode.all || mode == QuickFilterMode.autoAlbums) {
+        filter = filter.copyWith(accessExclude: false);
+      }
     });
 
     unawaited(filterAlbums());
@@ -123,6 +128,7 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
       builder: (context) => _AlbumSharedWithPicker(
         selectedMe: filter.mode == QuickFilterMode.sharedWithMe,
         selectedUserId: sharedWithUserId,
+        exclude: filter.accessExclude,
       ),
     );
 
@@ -132,30 +138,38 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
 
     final person = selected.user;
     if (person == null) {
-      changeFilter(QuickFilterMode.sharedWithMe);
+      setState(() {
+        filter = filter.copyWith(mode: QuickFilterMode.sharedWithMe, accessExclude: selected.exclude);
+        sharedWithUserId = null;
+        sharedWithUserName = null;
+      });
+      unawaited(filterAlbums());
       return;
     }
 
     setState(() {
       sharedWithUserId = person.id;
       sharedWithUserName = person.name;
-      filter = filter.copyWith(mode: QuickFilterMode.sharedWithPerson);
+      filter = filter.copyWith(mode: QuickFilterMode.sharedWithPerson, accessExclude: selected.exclude);
     });
 
     unawaited(filterAlbums());
   }
 
   Future<void> pickIAmRole() async {
-    final selected = await showModalBottomSheet<QuickFilterMode>(
+    final selected = await showModalBottomSheet<_IAmRoleSelection>(
       context: context,
-      builder: (context) => _AlbumIAmRolePicker(currentMode: filter.mode),
+      builder: (context) => _AlbumIAmRolePicker(currentMode: filter.mode, exclude: filter.accessExclude),
     );
 
     if (selected == null || !mounted) {
       return;
     }
 
-    changeFilter(selected);
+    setState(() {
+      filter = filter.copyWith(mode: selected.mode, accessExclude: selected.exclude);
+    });
+    unawaited(filterAlbums());
   }
 
   Future<void> changeSort(AlbumSort sort) async {
@@ -204,7 +218,15 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
     final access = ref.read(remoteAlbumAccessIndexProvider).valueOrNull;
     var filteredAlbums = ref
         .read(remoteAlbumProvider.notifier)
-        .searchAlbums(sortedAlbums, filter.query ?? '', userId, filter.mode, access, sharedWithUserId);
+        .searchAlbums(
+          sortedAlbums,
+          filter.query ?? '',
+          userId,
+          filter.mode,
+          access,
+          sharedWithUserId,
+          filter.accessExclude,
+        );
 
     if (kindFilter == AlbumKindFilter.auto) {
       final autoAlbumIds = ref.read(autoAlbumProvider).keys.toSet();
@@ -291,6 +313,7 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
             onSearch: onSearch,
             searchController: searchController,
             showAutoAlbumsFilter: widget.groupSubalbums,
+            accessExclude: filter.accessExclude,
             kindFilter: kindFilter,
             onChangeKindFilter: (value) {
               setState(() => kindFilter = value);
@@ -533,6 +556,7 @@ class _QuickFilterButtonRow extends StatelessWidget {
     required this.searchController,
     this.sharedWithUserName,
     this.showAutoAlbumsFilter = false,
+    this.accessExclude = false,
     this.kindFilter = AlbumKindFilter.all,
     this.onChangeKindFilter,
   });
@@ -545,6 +569,7 @@ class _QuickFilterButtonRow extends StatelessWidget {
   final void Function(String, QuickFilterMode) onSearch;
   final TextEditingController searchController;
   final bool showAutoAlbumsFilter;
+  final bool accessExclude;
   final AlbumKindFilter kindFilter;
   final void Function(AlbumKindFilter)? onChangeKindFilter;
 
@@ -557,22 +582,26 @@ class _QuickFilterButtonRow extends StatelessWidget {
       filterMode == QuickFilterMode.viewer;
 
   String _sharedWithLabel(BuildContext context) {
-    if (filterMode == QuickFilterMode.sharedWithMe) {
-      return context.t.shared_with_me;
-    }
-    if (filterMode == QuickFilterMode.sharedWithPerson && sharedWithUserName != null) {
-      return context.t.shared_with_partner(partner: sharedWithUserName!);
-    }
-    return context.t.shared_with;
+    final label = () {
+      if (filterMode == QuickFilterMode.sharedWithMe) {
+        return context.t.shared_with_me;
+      }
+      if (filterMode == QuickFilterMode.sharedWithPerson && sharedWithUserName != null) {
+        return context.t.shared_with_partner(partner: sharedWithUserName!);
+      }
+      return context.t.shared_with;
+    }();
+    return accessExclude && _isSharedWithSelected ? context.t.search_filter_excluded(name: label) : label;
   }
 
   String _iAmLabel(BuildContext context) {
-    return switch (filterMode) {
+    final label = switch (filterMode) {
       QuickFilterMode.myAlbums => context.t.album_filter_i_am_owner,
       QuickFilterMode.editor => context.t.album_filter_i_am_editor,
       QuickFilterMode.viewer => context.t.album_filter_i_am_viewer,
       _ => context.t.album_filter_i_am,
     };
+    return accessExclude && _isIAmSelected ? context.t.search_filter_excluded(name: label) : label;
   }
 
   @override
@@ -655,20 +684,29 @@ class _QuickFilterButtonRow extends StatelessWidget {
 }
 
 class _SharedWithSelection {
-  const _SharedWithSelection.me() : user = null;
-  const _SharedWithSelection.person(this.user);
+  const _SharedWithSelection.me({required this.exclude}) : user = null;
+  const _SharedWithSelection.person(this.user, {required this.exclude});
 
   final UserDto? user;
+  final bool exclude;
 }
 
-class _AlbumSharedWithPicker extends ConsumerWidget {
-  const _AlbumSharedWithPicker({required this.selectedMe, this.selectedUserId});
+class _AlbumSharedWithPicker extends ConsumerStatefulWidget {
+  const _AlbumSharedWithPicker({required this.selectedMe, this.selectedUserId, required this.exclude});
 
   final bool selectedMe;
   final String? selectedUserId;
+  final bool exclude;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AlbumSharedWithPicker> createState() => _AlbumSharedWithPickerState();
+}
+
+class _AlbumSharedWithPickerState extends ConsumerState<_AlbumSharedWithPicker> {
+  late bool exclude = widget.exclude;
+
+  @override
+  Widget build(BuildContext context) {
     final usersAsync = ref.watch(usersProvider);
 
     return SafeArea(
@@ -683,11 +721,15 @@ class _AlbumSharedWithPicker extends ConsumerWidget {
                 child: Text(context.t.shared_with, style: context.textTheme.titleMedium),
               ),
             ),
+            MatchModeToggle(
+              mode: exclude ? SearchMatchMode.exclude : SearchMatchMode.include,
+              onChanged: (mode) => setState(() => exclude = mode == SearchMatchMode.exclude),
+            ),
             ListTile(
               leading: const Icon(Icons.person_outline),
               title: Text(context.t.me),
-              trailing: selectedMe ? Icon(Icons.check, color: context.colorScheme.primary) : null,
-              onTap: () => Navigator.of(context).pop(const _SharedWithSelection.me()),
+              trailing: widget.selectedMe ? Icon(Icons.check, color: context.colorScheme.primary) : null,
+              onTap: () => Navigator.of(context).pop(_SharedWithSelection.me(exclude: exclude)),
             ),
             Expanded(
               child: usersAsync.maybeWhen(
@@ -704,10 +746,10 @@ class _AlbumSharedWithPicker extends ConsumerWidget {
                         leading: UserCircleAvatar(user: user),
                         title: Text(user.name),
                         subtitle: Text(user.email),
-                        trailing: selectedUserId == user.id
+                        trailing: widget.selectedUserId == user.id
                             ? Icon(Icons.check, color: context.colorScheme.primary)
                             : null,
-                        onTap: () => Navigator.of(context).pop(_SharedWithSelection.person(user)),
+                        onTap: () => Navigator.of(context).pop(_SharedWithSelection.person(user, exclude: exclude)),
                       );
                     },
                   );
@@ -722,10 +764,25 @@ class _AlbumSharedWithPicker extends ConsumerWidget {
   }
 }
 
-class _AlbumIAmRolePicker extends StatelessWidget {
-  const _AlbumIAmRolePicker({required this.currentMode});
+class _IAmRoleSelection {
+  const _IAmRoleSelection({required this.mode, required this.exclude});
+
+  final QuickFilterMode mode;
+  final bool exclude;
+}
+
+class _AlbumIAmRolePicker extends StatefulWidget {
+  const _AlbumIAmRolePicker({required this.currentMode, required this.exclude});
 
   final QuickFilterMode currentMode;
+  final bool exclude;
+
+  @override
+  State<_AlbumIAmRolePicker> createState() => _AlbumIAmRolePickerState();
+}
+
+class _AlbumIAmRolePickerState extends State<_AlbumIAmRolePicker> {
+  late bool exclude = widget.exclude;
 
   @override
   Widget build(BuildContext context) {
@@ -740,9 +797,28 @@ class _AlbumIAmRolePicker extends StatelessWidget {
               child: Text(context.t.album_filter_i_am, style: context.textTheme.titleMedium),
             ),
           ),
-          _IAmRoleTile(label: context.t.owner, mode: QuickFilterMode.myAlbums, currentMode: currentMode),
-          _IAmRoleTile(label: context.t.role_editor, mode: QuickFilterMode.editor, currentMode: currentMode),
-          _IAmRoleTile(label: context.t.role_viewer, mode: QuickFilterMode.viewer, currentMode: currentMode),
+          MatchModeToggle(
+            mode: exclude ? SearchMatchMode.exclude : SearchMatchMode.include,
+            onChanged: (mode) => setState(() => exclude = mode == SearchMatchMode.exclude),
+          ),
+          _IAmRoleTile(
+            label: context.t.owner,
+            mode: QuickFilterMode.myAlbums,
+            currentMode: widget.currentMode,
+            exclude: exclude,
+          ),
+          _IAmRoleTile(
+            label: context.t.role_editor,
+            mode: QuickFilterMode.editor,
+            currentMode: widget.currentMode,
+            exclude: exclude,
+          ),
+          _IAmRoleTile(
+            label: context.t.role_viewer,
+            mode: QuickFilterMode.viewer,
+            currentMode: widget.currentMode,
+            exclude: exclude,
+          ),
         ],
       ),
     );
@@ -750,18 +826,24 @@ class _AlbumIAmRolePicker extends StatelessWidget {
 }
 
 class _IAmRoleTile extends StatelessWidget {
-  const _IAmRoleTile({required this.label, required this.mode, required this.currentMode});
+  const _IAmRoleTile({
+    required this.label,
+    required this.mode,
+    required this.currentMode,
+    required this.exclude,
+  });
 
   final String label;
   final QuickFilterMode mode;
   final QuickFilterMode currentMode;
+  final bool exclude;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
       title: Text(label),
       trailing: currentMode == mode ? Icon(Icons.check, color: context.colorScheme.primary) : null,
-      onTap: () => Navigator.of(context).pop(mode),
+      onTap: () => Navigator.of(context).pop(_IAmRoleSelection(mode: mode, exclude: exclude)),
     );
   }
 }

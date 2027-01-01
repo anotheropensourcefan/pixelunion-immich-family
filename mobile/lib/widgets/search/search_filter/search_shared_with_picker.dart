@@ -5,7 +5,9 @@ import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/pages/user_selection.page.dart';
+import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/widgets/common/user_circle_avatar.dart';
+import 'package:immich_mobile/widgets/search/search_filter/match_mode_toggle.dart';
 
 class SearchSharedWithSelection {
   const SearchSharedWithSelection.me() : userId = null, userName = null, user = null;
@@ -25,16 +27,21 @@ class SearchSharedWithPicker extends HookConsumerWidget {
     required this.onSelect,
     this.initialSharedWithMe = false,
     this.initialUserId,
+    this.initialMode = SearchMatchMode.include,
+    this.onModeChanged,
   });
 
   final ValueChanged<SearchSharedWithSelection?> onSelect;
   final bool initialSharedWithMe;
   final String? initialUserId;
+  final SearchMatchMode initialMode;
+  final ValueChanged<SearchMatchMode>? onModeChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedMe = useState(initialSharedWithMe);
     final selectedUserId = useState(initialUserId);
+    final pickerMode = useState(initialMode);
     final usersAsync = ref.watch(usersProvider);
 
     void selectMe() {
@@ -51,6 +58,13 @@ class SearchSharedWithPicker extends HookConsumerWidget {
 
     return Column(
       children: [
+        MatchModeToggle(
+          mode: pickerMode.value,
+          onChanged: (mode) {
+            pickerMode.value = mode;
+            onModeChanged?.call(mode);
+          },
+        ),
         ListTile(
           key: const Key('search_shared_with_me'),
           leading: const Icon(Icons.person_outline),

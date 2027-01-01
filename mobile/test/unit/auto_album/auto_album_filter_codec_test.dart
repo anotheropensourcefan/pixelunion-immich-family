@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
+import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/utils/auto_album_filter_codec.dart';
 import 'package:immich_mobile/utils/option.dart';
@@ -75,5 +76,30 @@ void main() {
     expect(restored.sharedWithUserId, 'u2');
     expect(restored.sharedWithUserName, 'Mamie');
     expect(restored.resolvedAccessAlbumIds, ['album-a']);
+  });
+
+  test('round-trips star compares, favorites, in an album, archive, and access modes', () {
+    final filter = SearchFilter.empty().copyWith(
+      rating: const SearchRatingFilter(
+        rating: Option.some(4),
+        compares: {SearchRatingCompare.equal, SearchRatingCompare.greater},
+        favorite: SearchDisplayMode.include,
+      ),
+      inAlbum: SearchDisplayMode.exclude,
+      date: const SearchDateFilter(archive: SearchDisplayMode.include),
+      sharedWithMe: true,
+      sharedWithMode: SearchMatchMode.exclude,
+      iAmRole: AlbumUserRole.editor,
+      iAmMode: SearchMatchMode.exclude,
+    );
+
+    final restored = decodeSearchFilter(encodeSearchFilter(filter));
+
+    expect(restored.rating.effectiveCompares, {SearchRatingCompare.equal, SearchRatingCompare.greater});
+    expect(restored.favoriteFilter, SearchDisplayMode.include);
+    expect(restored.inAlbumFilter, SearchDisplayMode.exclude);
+    expect(restored.archiveFilter, SearchDisplayMode.include);
+    expect(restored.sharedWithMode, SearchMatchMode.exclude);
+    expect(restored.iAmMode, SearchMatchMode.exclude);
   });
 }

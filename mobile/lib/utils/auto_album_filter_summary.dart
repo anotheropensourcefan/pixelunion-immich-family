@@ -4,6 +4,7 @@ import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/widgets/search/search_filter/match_mode_toggle.dart';
+import 'package:immich_mobile/widgets/search/search_filter/search_filter_utils.dart';
 import 'package:intl/intl.dart';
 
 List<String> searchFilterSummary(SearchFilter filter, BuildContext context) {
@@ -76,49 +77,57 @@ List<String> searchFilterSummary(SearchFilter filter, BuildContext context) {
       ),
     );
   }
-  if (filter.rating.rating.isSome) {
-    labels.add(
-      searchFilterChipLabel(
-        context.t.rating_count(count: filter.rating.rating.unwrapOrNull ?? 0),
-        filter.rating.mode,
-        context,
-      ),
-    );
+  if (filter.rating.isRatingSet) {
+    labels.add(searchRatingChipLabel(filter.rating, context));
   }
-  if (filter.display.notInAlbum != SearchDisplayMode.off) {
+  if (filter.favoriteFilter != SearchDisplayMode.off) {
     labels.add(
-      filter.display.notInAlbum == SearchDisplayMode.exclude
-          ? context.t.search_filter_excluded(name: context.t.search_filter_display_option_not_in_album)
-          : context.t.search_filter_display_option_not_in_album,
-    );
-  }
-  if (filter.display.archive != SearchDisplayMode.off) {
-    labels.add(
-      filter.display.archive == SearchDisplayMode.exclude
-          ? context.t.search_filter_excluded(name: context.t.archive)
-          : context.t.archive,
-    );
-  }
-  if (filter.display.favorite != SearchDisplayMode.off) {
-    labels.add(
-      filter.display.favorite == SearchDisplayMode.exclude
+      filter.favoriteFilter == SearchDisplayMode.exclude
           ? context.t.search_filter_excluded(name: context.t.favorite)
           : context.t.favorite,
     );
   }
+  if (filter.inAlbumFilter != SearchDisplayMode.off) {
+    labels.add(
+      filter.inAlbumFilter == SearchDisplayMode.exclude
+          ? context.t.search_filter_excluded(name: context.t.search_filter_in_album)
+          : context.t.search_filter_in_album,
+    );
+  }
+  if (filter.archiveFilter != SearchDisplayMode.off) {
+    labels.add(
+      filter.archiveFilter == SearchDisplayMode.exclude
+          ? context.t.search_filter_excluded(name: context.t.search_filter_in_archive)
+          : context.t.search_filter_in_archive,
+    );
+  }
   if (filter.sharedWithMe) {
-    labels.add(context.t.shared_with_me);
+    labels.add(
+      searchFilterChipLabel(context.t.shared_with_me, filter.sharedWithMode, context),
+    );
   } else if (filter.sharedWithUserName != null && filter.sharedWithUserName!.isNotEmpty) {
-    labels.add(context.t.shared_with_partner(partner: filter.sharedWithUserName!));
+    labels.add(
+      searchFilterChipLabel(
+        context.t.shared_with_partner(partner: filter.sharedWithUserName!),
+        filter.sharedWithMode,
+        context,
+      ),
+    );
   } else if (filter.sharedWithUserId != null) {
-    labels.add(context.t.search_filter_shared_with);
+    labels.add(searchFilterChipLabel(context.t.search_filter_shared_with, filter.sharedWithMode, context));
   }
   if (filter.iAmRole != null) {
-    labels.add(switch (filter.iAmRole!) {
-      AlbumUserRole.owner => context.t.album_filter_i_am_owner,
-      AlbumUserRole.editor => context.t.album_filter_i_am_editor,
-      AlbumUserRole.viewer => context.t.album_filter_i_am_viewer,
-    });
+    labels.add(
+      searchFilterChipLabel(
+        switch (filter.iAmRole!) {
+          AlbumUserRole.owner => context.t.album_filter_i_am_owner,
+          AlbumUserRole.editor => context.t.album_filter_i_am_editor,
+          AlbumUserRole.viewer => context.t.album_filter_i_am_viewer,
+        },
+        filter.iAmMode,
+        context,
+      ),
+    );
   }
 
   return labels;
