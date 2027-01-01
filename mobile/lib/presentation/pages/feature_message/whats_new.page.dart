@@ -38,6 +38,7 @@ class _PixelUnionHighlights extends StatelessWidget {
   Widget build(BuildContext context) {
     final highlights = visibleFeatureMessageHighlights;
     return ListView.separated(
+      key: const Key('whats-new-pixelunion-list'),
       padding: const EdgeInsets.only(top: 16, bottom: 64),
       itemCount: highlights.length,
       separatorBuilder: (_, _) => const SizedBox(height: 24),
@@ -52,6 +53,7 @@ class _FamilyHighlights extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
+      key: const Key('whats-new-family-list'),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 64),
       children: [
         Text(

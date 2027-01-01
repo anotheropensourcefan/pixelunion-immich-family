@@ -38,7 +38,10 @@ void main() {
     await tester.tap(find.text('PU Family'));
     await tester.pumpAndSettle();
 
-    final familyList = find.ancestor(of: find.text('Albums and sharing'), matching: find.byType(Scrollable));
+    final familyList = find.descendant(
+      of: find.byKey(const Key('whats-new-family-list')),
+      matching: find.byType(Scrollable),
+    );
 
     Future<void> expectOnFamilyList(Finder finder) async {
       await tester.scrollUntilVisible(finder, 200, scrollable: familyList);
