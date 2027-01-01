@@ -34,6 +34,24 @@ void main() {
     expect(find.text('Carol'), findsNothing);
   });
 
+  testWidgets('lists faces even when profile picture and album cover are unavailable', (tester) async {
+    await tester.pumpTestWidget(
+      context,
+      const ProfilePictureTargetSheet(
+        people: [alice, bob],
+        canSetUserProfile: false,
+        canSetAlbumCover: false,
+      ),
+      expectSettle: false,
+    );
+    await tester.pump();
+
+    expect(find.text('Set as my profile picture'), findsNothing);
+    expect(find.text('Set as album cover'), findsNothing);
+    expect(find.text('Alice'), findsOneWidget);
+    expect(find.text('Bob'), findsOneWidget);
+  });
+
   testWidgets('hides album cover when that option is not available', (tester) async {
     await tester.pumpTestWidget(
       context,

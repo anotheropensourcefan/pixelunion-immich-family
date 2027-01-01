@@ -147,8 +147,7 @@ enum ActionButtonType {
             context.asset is RemoteAsset,
       ActionButtonType.setProfilePicture =>
         !context.isInLockedView && //
-            context.asset is RemoteAsset && //
-            (context.isOwner || context.currentAlbum != null),
+            context.asset is RemoteAsset,
       ActionButtonType.openInfo => true,
       ActionButtonType.viewInTimeline =>
         context.timelineOrigin != TimelineOrigin.main &&

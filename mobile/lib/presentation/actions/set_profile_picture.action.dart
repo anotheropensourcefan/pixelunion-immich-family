@@ -58,9 +58,13 @@ class SetProfilePictureAction extends ActionBuilder {
       return;
     }
 
+    if (!canSetUserProfile && !canSetAlbumCover && faces.isEmpty) {
+      return;
+    }
+
     final choice = await showProfilePictureTargetSheet(
       context,
-      people: canSetUserProfile ? faces : const [],
+      people: faces,
       canSetAlbumCover: canSetAlbumCover,
       canSetUserProfile: canSetUserProfile,
     );

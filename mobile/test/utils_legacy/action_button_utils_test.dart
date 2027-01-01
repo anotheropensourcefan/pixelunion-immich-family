@@ -596,7 +596,7 @@ void main() {
         expect(ActionButtonType.setProfilePicture.shouldShow(context), isTrue);
       });
 
-      test('should not show when not owner', () {
+      test('should show when not owner so recognized faces can still be set', () {
         final remoteAsset = createRemoteAsset();
         final context = ActionButtonContext(
           asset: remoteAsset,
@@ -609,7 +609,7 @@ void main() {
           source: ActionSource.timeline,
         );
 
-        expect(ActionButtonType.setProfilePicture.shouldShow(context), isFalse);
+        expect(ActionButtonType.setProfilePicture.shouldShow(context), isTrue);
       });
 
       test('should not show when in locked view', () {
