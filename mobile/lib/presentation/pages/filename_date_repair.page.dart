@@ -27,6 +27,9 @@ class FilenameDateRepairPage extends HookConsumerWidget {
     final advanced = useState(false);
 
     Future<void> runScan() async {
+      if (!context.mounted) {
+        return;
+      }
       final user = ref.read(currentUserProvider);
       if (user == null) {
         return;
@@ -39,7 +42,8 @@ class FilenameDateRepairPage extends HookConsumerWidget {
     }
 
     useEffect(() {
-      unawaited(runScan());
+      // useEffect runs during build, and scan() writes provider state.
+      unawaited(Future<void>(() => runScan()));
       return null;
     }, const []);
 
