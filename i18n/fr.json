@@ -2154,6 +2154,8 @@
   "search_filter_excluded": "−{name}",
   "search_filter_filename": "Recherche par nom de fichier",
   "search_filter_i_am": "Je suis",
+  "search_filter_in_album": "Dans un album",
+  "search_filter_in_archive": "Dans les archives",
   "search_filter_include": "Inclure",
   "search_filter_location": "Localisation",
   "search_filter_location_description": "Chercher des photos prises dans une ville, un pays ou un lieu spécifique.",

@@ -71,7 +71,7 @@ void main() {
     expect(contextSearchIcon, findsNothing);
   });
 
-  testWidgets('shows people, albums, and display option filters together', (tester) async {
+  testWidgets('shows people, albums, and star rating filters together', (tester) async {
     await pumpSearchPage(tester);
 
     expect(find.text('People'), findsOneWidget);
@@ -79,11 +79,12 @@ void main() {
     expect(find.byKey(const Key('shared_with_chip')), findsOneWidget);
     expect(find.byKey(const Key('i_am_chip')), findsOneWidget);
     await tester.dragUntilVisible(
-      find.text('Display Options'),
+      find.byKey(const Key('star_rating_chip')),
       find.byKey(const Key('search_filter_chip_list')),
       const Offset(-240, 0),
     );
-    expect(find.text('Display Options'), findsOneWidget);
+    expect(find.byKey(const Key('star_rating_chip')), findsOneWidget);
+    expect(find.text('Display Options'), findsNothing);
   });
 
   testWidgets('opens the shared with picker with me and people', (tester) async {
@@ -127,6 +128,8 @@ void main() {
     expect(find.descendant(of: find.byType(SearchIAmRolePicker), matching: find.text('Owner')), findsOneWidget);
     expect(find.descendant(of: find.byType(SearchIAmRolePicker), matching: find.text('Editor')), findsOneWidget);
     expect(find.descendant(of: find.byType(SearchIAmRolePicker), matching: find.text('Viewer')), findsOneWidget);
+    expect(find.descendant(of: find.byType(SearchIAmRolePicker), matching: find.text('Include')), findsOneWidget);
+    expect(find.descendant(of: find.byType(SearchIAmRolePicker), matching: find.text('Exclude')), findsOneWidget);
   });
 
   testWidgets('opens the album picker from the albums chip', (tester) async {
@@ -142,6 +145,8 @@ void main() {
     expect(find.text('Vacances'), findsOneWidget);
     expect(find.descendant(of: find.byType(AlbumPicker), matching: find.text('Include')), findsOneWidget);
     expect(find.descendant(of: find.byType(AlbumPicker), matching: find.text('Exclude')), findsOneWidget);
+    expect(find.byKey(const Key('album_in_album')), findsOneWidget);
+    expect(find.text('In an album'), findsOneWidget);
   });
 
   testWidgets('opens the people picker with only-this and no-person options', (tester) async {

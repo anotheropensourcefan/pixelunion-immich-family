@@ -11,6 +11,8 @@ enum SearchMatchMode { include, exclude }
 
 enum SearchDisplayMode { off, include, exclude }
 
+enum SearchRatingCompare { less, equal, greater }
+
 @freezed
 abstract class SearchPersonSelection with _$SearchPersonSelection {
   const factory SearchPersonSelection({
@@ -68,9 +70,12 @@ abstract class SearchDateFilter with _$SearchDateFilter {
     DateTime? takenBefore,
     DateTime? takenAfter,
     @Default(SearchMatchMode.include) SearchMatchMode mode,
+    @Default(SearchDisplayMode.off) SearchDisplayMode archive,
   }) = _SearchDateFilter;
 
   bool get isSet => takenBefore != null || takenAfter != null;
+
+  bool get isArchiveSet => archive != SearchDisplayMode.off;
 }
 
 @freezed
@@ -78,11 +83,30 @@ abstract class SearchRatingFilter with _$SearchRatingFilter {
   const SearchRatingFilter._();
 
   /// [rating]: none = no filter; some(null) = filter for unrated; some(1-5) = filter for that rating
-  // TODO(agg23): Switch to enum
   const factory SearchRatingFilter({
     @Default(Option.none()) Option<int?> rating,
     @Default(SearchMatchMode.include) SearchMatchMode mode,
+    @Default(<SearchRatingCompare>{}) Set<SearchRatingCompare> compares,
+    @Default(SearchDisplayMode.off) SearchDisplayMode favorite,
   }) = _SearchRatingFilter;
+
+  Set<SearchRatingCompare> get effectiveCompares {
+    if (compares.isNotEmpty) {
+      return compares;
+    }
+    if (rating.isNone) {
+      return const {};
+    }
+    return mode == SearchMatchMode.exclude
+        ? const {SearchRatingCompare.less, SearchRatingCompare.greater}
+        : const {SearchRatingCompare.equal};
+  }
+
+  bool get isRatingSet => rating.isSome && effectiveCompares.isNotEmpty;
+
+  bool get isFavoriteSet => favorite != SearchDisplayMode.off;
+
+  bool get isSet => isRatingSet || isFavoriteSet;
 }
 
 @freezed
@@ -133,11 +157,54 @@ abstract class SearchFilter with _$SearchFilter {
     @Default(false) bool sharedWithMe,
     String? sharedWithUserId,
     String? sharedWithUserName,
+    @Default(SearchMatchMode.include) SearchMatchMode sharedWithMode,
     AlbumUserRole? iAmRole,
+    @Default(SearchMatchMode.include) SearchMatchMode iAmMode,
+    @Default(SearchDisplayMode.off) SearchDisplayMode inAlbum,
     @Default(<String>[]) List<String> resolvedAccessAlbumIds,
+    @Default(<String>[]) List<String> resolvedExcludedAccessAlbumIds,
   }) = _SearchFilter;
 
-  bool get hasAlbumAccessFilter => sharedWithMe || sharedWithUserId != null || iAmRole != null;
+  factory SearchFilter.empty({String? language}) {
+    return SearchFilter(
+      people: {},
+      albums: {},
+      location: const SearchLocationFilter(),
+      camera: const SearchCameraFilter(),
+      date: const SearchDateFilter(),
+      display: const SearchDisplayFilters(),
+      rating: const SearchRatingFilter(),
+      mediaType: AssetType.other,
+      language: language,
+      tags: {},
+    );
+  }
+
+  SearchDisplayMode get favoriteFilter =>
+      rating.favorite != SearchDisplayMode.off ? rating.favorite : display.favorite;
+
+  SearchDisplayMode get archiveFilter => date.archive != SearchDisplayMode.off ? date.archive : display.archive;
+
+  SearchDisplayMode get inAlbumFilter {
+    if (inAlbum != SearchDisplayMode.off) {
+      return inAlbum;
+    }
+    return switch (display.notInAlbum) {
+      SearchDisplayMode.include => SearchDisplayMode.exclude,
+      SearchDisplayMode.exclude => SearchDisplayMode.include,
+      SearchDisplayMode.off => SearchDisplayMode.off,
+    };
+  }
+
+  bool get isFavorite => favoriteFilter == SearchDisplayMode.include;
+
+  bool get isArchive => archiveFilter == SearchDisplayMode.include;
+
+  bool get hasSharedWithFilter => sharedWithMe || sharedWithUserId != null;
+
+  bool get hasIAmFilter => iAmRole != null;
+
+  bool get hasAlbumAccessFilter => hasSharedWithFilter || hasIAmFilter;
 
   bool get isAlbumAccessOnly {
     if (!hasAlbumAccessFilter) {
@@ -148,10 +215,17 @@ abstract class SearchFilter with _$SearchFilter {
       sharedWithMe: false,
       sharedWithUserId: null,
       sharedWithUserName: null,
+      sharedWithMode: SearchMatchMode.include,
       iAmRole: null,
+      iAmMode: SearchMatchMode.include,
       resolvedAccessAlbumIds: const <String>[],
+      resolvedExcludedAccessAlbumIds: const <String>[],
     ).isEmpty;
   }
+
+  bool get hasAccessExclude =>
+      (hasSharedWithFilter && sharedWithMode == SearchMatchMode.exclude) ||
+      (hasIAmFilter && iAmMode == SearchMatchMode.exclude);
 
   bool get isEmpty {
     return (context == null || (context != null && context!.isEmpty)) &&
@@ -165,8 +239,10 @@ abstract class SearchFilter with _$SearchFilter {
         !location.isSet &&
         !camera.isSet &&
         !date.isSet &&
-        display.isEmpty &&
-        rating.rating.isNone &&
+        archiveFilter == SearchDisplayMode.off &&
+        favoriteFilter == SearchDisplayMode.off &&
+        inAlbumFilter == SearchDisplayMode.off &&
+        !rating.isRatingSet &&
         mediaType == AssetType.other &&
         !onlyThisPerson &&
         !noPeople &&
@@ -176,6 +252,9 @@ abstract class SearchFilter with _$SearchFilter {
   /// True when Search must send a structured `filter` so exclude / only-this / no-people can apply.
   bool get requiresStructuredFilter {
     if (onlyThisPerson || noPeople || hasAlbumAccessFilter || resolvedAccessAlbumIds.isNotEmpty) {
+      return true;
+    }
+    if (resolvedExcludedAccessAlbumIds.isNotEmpty) {
       return true;
     }
     if (filenameMode == SearchMatchMode.exclude && filename != null && filename!.isNotEmpty) {
@@ -202,15 +281,32 @@ abstract class SearchFilter with _$SearchFilter {
     if (date.isSet && date.mode == SearchMatchMode.exclude) {
       return true;
     }
-    if (rating.rating.isSome && rating.mode == SearchMatchMode.exclude) {
+    if (rating.isRatingSet && rating.effectiveCompares != const {SearchRatingCompare.equal}) {
       return true;
     }
     if (mediaType != AssetType.other && mediaTypeMode == SearchMatchMode.exclude) {
       return true;
     }
-    return display.notInAlbum == SearchDisplayMode.exclude ||
-        display.archive == SearchDisplayMode.exclude ||
-        display.favorite == SearchDisplayMode.exclude;
+    return inAlbumFilter != SearchDisplayMode.off ||
+        archiveFilter == SearchDisplayMode.exclude ||
+        favoriteFilter != SearchDisplayMode.off;
+  }
+
+  SearchFilter syncedDisplay() {
+    return copyWith(
+      display: SearchDisplayFilters(
+        notInAlbum: switch (inAlbumFilter) {
+          SearchDisplayMode.include => SearchDisplayMode.exclude,
+          SearchDisplayMode.exclude => SearchDisplayMode.include,
+          SearchDisplayMode.off => SearchDisplayMode.off,
+        },
+        archive: archiveFilter,
+        favorite: favoriteFilter,
+      ),
+      rating: rating.copyWith(favorite: favoriteFilter),
+      date: date.copyWith(archive: archiveFilter),
+      inAlbum: inAlbumFilter,
+    );
   }
 }
 
@@ -222,4 +318,8 @@ SearchMatchMode? nextSearchMatchMode({required SearchMatchMode? current, require
     return null;
   }
   return pickerMode;
+}
+
+bool searchFilterHasExtras(SearchFilter filter, SearchFilter preset) {
+  return filter.syncedDisplay() != preset.syncedDisplay();
 }

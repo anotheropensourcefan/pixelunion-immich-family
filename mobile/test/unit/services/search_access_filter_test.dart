@@ -89,4 +89,14 @@ void main() {
     expect(captured.resolvedAccessAlbumIds, ['album-role']);
     expect(captured.filename, 'mamie');
   });
+
+  test('sends excluded access album ids when Shared with is excluded', () async {
+    when(() => api.search(any(), any())).thenAnswer((_) async => null);
+
+    await service.search(accessFilter(sharedWithMe: true).copyWith(sharedWithMode: SearchMatchMode.exclude), '');
+
+    final captured = verify(() => api.search(captureAny(), '')).captured.single as SearchFilter;
+    expect(captured.resolvedExcludedAccessAlbumIds, ['album-shared']);
+    expect(captured.resolvedAccessAlbumIds, isEmpty);
+  });
 }

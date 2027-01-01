@@ -3,6 +3,7 @@ import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
+import 'package:immich_mobile/utils/option.dart';
 
 import '../factories/remote_album_factory.dart';
 
@@ -95,5 +96,44 @@ void main() {
     expect(combined.isEmpty, isFalse);
     expect(combined.isAlbumAccessOnly, isFalse);
     expect(combined.hasAlbumAccessFilter, isTrue);
+  });
+
+  test('star rating compares and favorites live on the rating filter', () {
+    final filter = emptyFilter().copyWith(
+      rating: const SearchRatingFilter(
+        rating: Option.some(3),
+        compares: {SearchRatingCompare.equal, SearchRatingCompare.greater},
+        favorite: SearchDisplayMode.include,
+      ),
+    );
+
+    expect(filter.isEmpty, isFalse);
+    expect(filter.rating.isRatingSet, isTrue);
+    expect(filter.favoriteFilter, SearchDisplayMode.include);
+    expect(filter.isFavorite, isTrue);
+  });
+
+  test('in an album and in archive replace display options', () {
+    final filter = emptyFilter().copyWith(
+      inAlbum: SearchDisplayMode.exclude,
+      date: const SearchDateFilter(archive: SearchDisplayMode.include),
+    );
+
+    expect(filter.inAlbumFilter, SearchDisplayMode.exclude);
+    expect(filter.archiveFilter, SearchDisplayMode.include);
+    expect(filter.isArchive, isTrue);
+    expect(filter.requiresStructuredFilter, isTrue);
+  });
+
+  test('shared with and I am keep include or exclude modes', () {
+    final filter = emptyFilter().copyWith(
+      sharedWithMe: true,
+      sharedWithMode: SearchMatchMode.exclude,
+      iAmRole: AlbumUserRole.owner,
+      iAmMode: SearchMatchMode.exclude,
+    );
+
+    expect(filter.hasAccessExclude, isTrue);
+    expect(filter.isAlbumAccessOnly, isTrue);
   });
 }

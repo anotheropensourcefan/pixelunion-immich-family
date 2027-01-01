@@ -5,6 +5,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/models/search/structured_search_filter.dart';
+import 'package:immich_mobile/utils/option.dart';
 import 'package:openapi/api.dart' as api;
 
 import '../factories/remote_album_factory.dart';
@@ -136,5 +137,54 @@ void main() {
     final visibility = toStructuredSearchFilter(baseFilter()).visibility.value!;
     expect(visibility.toJson().keys, ['eq']);
     expect(visibility.eq.value, api.AssetVisibility.timeline);
+  });
+
+  test('maps star rating plus and equals to greater-or-equal', () {
+    final json = payload(
+      toStructuredSearchFilter(
+        baseFilter().copyWith(
+          rating: const SearchRatingFilter(
+            rating: Option.some(3),
+            compares: {SearchRatingCompare.equal, SearchRatingCompare.greater},
+          ),
+        ),
+      ),
+    );
+
+    expect(json['rating'], {'gte': 3});
+  });
+
+  test('maps favorites, in an album, and archive from their new homes', () {
+    final json = payload(
+      toStructuredSearchFilter(
+        baseFilter().copyWith(
+          rating: const SearchRatingFilter(favorite: SearchDisplayMode.exclude),
+          inAlbum: SearchDisplayMode.include,
+          date: const SearchDateFilter(archive: SearchDisplayMode.include),
+        ),
+      ),
+    );
+
+    expect(json['isFavorite'], {'eq': false});
+    expect(json['hasAlbums'], {'eq': true});
+    expect(toStructuredSearchFilter(
+      baseFilter().copyWith(date: const SearchDateFilter(archive: SearchDisplayMode.include)),
+    ).visibility.value?.eq.value, api.AssetVisibility.archive);
+  });
+
+  test('maps excluded shared-with album ids to none', () {
+    final json = payload(
+      toStructuredSearchFilter(
+        baseFilter().copyWith(
+          sharedWithMe: true,
+          sharedWithMode: SearchMatchMode.exclude,
+          resolvedExcludedAccessAlbumIds: ['album-shared'],
+        ),
+      ),
+    );
+
+    expect(json['albumIds'], {
+      'none': ['album-shared'],
+    });
   });
 }

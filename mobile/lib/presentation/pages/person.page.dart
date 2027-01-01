@@ -8,11 +8,15 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/models/search/view_search_filter.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_option_sheet.widget.dart';
-import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
+import 'package:immich_mobile/presentation/widgets/search/shared_filter_timeline.widget.dart';
+import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
+import 'package:immich_mobile/utils/person_timeline_assets.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -157,26 +161,32 @@ class _PersonPageState extends ConsumerState<PersonPage> {
   Widget build(BuildContext context) {
     final person = ref.watch(Store.people.byId(_person.id)).valueOrNull ?? _person;
 
-    return ProviderScope(
-      overrides: [
-        timelineServiceProvider.overrideWith((ref) {
-          final user = ref.watch(currentUserProvider);
-          if (user == null) {
-            throw Exception('User must be logged in to view person timeline');
-          }
-
-          final timelineService = ref.watch(timelineFactoryProvider).person(user.id, person.id);
-          ref.onDispose(timelineService.dispose);
-          return timelineService;
-        }),
-      ],
-      child: Timeline(
-        appBar: PersonSliverAppBar(
-          person: person,
-          onNameTap: () => handleEditName(context),
-          onBirthdayTap: () => handleEditBirthday(context),
-          onShowOptions: () => showOptionSheet(context),
-        ),
+    return SharedFilterTimeline(
+      preset: personViewSearchFilter(person),
+      origin: TimelineOrigin.person,
+      createDefaultTimeline: (ref) {
+        final user = ref.watch(currentUserProvider);
+        if (user == null) {
+          throw Exception('User must be logged in to view person timeline');
+        }
+        return ref.watch(timelineFactoryProvider).person(user.id, person.id);
+      },
+      loadViewAssets: (ref) async {
+        final user = ref.read(currentUserProvider);
+        if (user == null) {
+          return const [];
+        }
+        return loadPersonTimelineAssets(
+          ref.read(driftProvider).timelineRepository,
+          userId: user.id,
+          personId: person.id,
+        );
+      },
+      appBar: PersonSliverAppBar(
+        person: person,
+        onNameTap: () => handleEditName(context),
+        onBirthdayTap: () => handleEditBirthday(context),
+        onShowOptions: () => showOptionSheet(context),
       ),
     );
   }

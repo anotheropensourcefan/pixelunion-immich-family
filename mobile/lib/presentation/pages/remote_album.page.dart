@@ -9,9 +9,11 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/server_capability.model.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/domain/services/remote_album.service.dart';
+import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/subalbum_name.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/models/search/view_search_filter.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_share.dart';
 import 'package:immich_mobile/presentation/widgets/album/auto_album_banner.widget.dart';
 import 'package:immich_mobile/presentation/widgets/album/pending_uploads_banner.widget.dart';
@@ -19,7 +21,7 @@ import 'package:immich_mobile/presentation/widgets/album/subalbum_children.widge
 import 'package:immich_mobile/presentation/widgets/album/subalbum_name_modal.widget.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/remote_album_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/remote_album/album_option.widget.dart';
-import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
+import 'package:immich_mobile/presentation/widgets/search/shared_filter_timeline.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
@@ -210,16 +212,14 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
     );
 
     return ProviderScope(
-      overrides: [
-        timelineServiceProvider.overrideWith((ref) {
-          final timelineService = ref.watch(timelineFactoryProvider).remoteAlbum(albumId: _album.id);
-          ref.onDispose(timelineService.dispose);
-          return timelineService;
-        }),
-        currentRemoteAlbumScopedProvider.overrideWithValue(_album),
-      ],
-      child: Timeline(
-        topSliverWidget: MultiSliver(
+      overrides: [currentRemoteAlbumScopedProvider.overrideWithValue(_album)],
+      child: SharedFilterTimeline(
+        preset: albumViewSearchFilter(_album),
+        origin: TimelineOrigin.remoteAlbum,
+        createDefaultTimeline: (ref) => ref.watch(timelineFactoryProvider).remoteAlbum(albumId: _album.id),
+        loadViewAssets: (ref) async =>
+            List<BaseAsset>.from(await ref.read(remoteAlbumProvider.notifier).getAssets(_album.id)),
+        leadingTopSliver: MultiSliver(
           children: [
             PendingUploadsBanner(albumId: _album.id),
             SliverToBoxAdapter(child: AutoAlbumBanner(album: _album)),

@@ -13,10 +13,18 @@ import 'package:immich_mobile/widgets/common/search_field.dart';
 import 'package:immich_mobile/widgets/search/search_filter/match_mode_toggle.dart';
 
 class AlbumPicker extends HookConsumerWidget {
-  const AlbumPicker({super.key, required this.onSelect, this.initialSelection});
-
   final Function(Set<SearchAlbumSelection>) onSelect;
   final Set<SearchAlbumSelection>? initialSelection;
+  final SearchDisplayMode initialInAlbum;
+  final ValueChanged<SearchDisplayMode>? onInAlbumChanged;
+
+  const AlbumPicker({
+    super.key,
+    required this.onSelect,
+    this.initialSelection,
+    this.initialInAlbum = SearchDisplayMode.off,
+    this.onInAlbumChanged,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,7 +37,16 @@ class AlbumPicker extends HookConsumerWidget {
       for (final selection in initialSelection ?? const <SearchAlbumSelection>{}) selection.album.id: selection,
     });
     final pickerMode = useState(SearchMatchMode.include);
+    final inAlbum = useState(initialInAlbum);
     const borderRadius = BorderRadius.all(Radius.circular(20));
+
+    void toggleInAlbum() {
+      final target = pickerMode.value == SearchMatchMode.include
+          ? SearchDisplayMode.include
+          : SearchDisplayMode.exclude;
+      inAlbum.value = inAlbum.value == target ? SearchDisplayMode.off : target;
+      onInAlbumChanged?.call(inAlbum.value);
+    }
 
     useEffect(() {
       unawaited(() async {
@@ -59,7 +76,25 @@ class AlbumPicker extends HookConsumerWidget {
 
     return Column(
       children: [
-        MatchModeToggle(mode: pickerMode.value, onChanged: (mode) => pickerMode.value = mode),
+        MatchModeToggle(
+          mode: pickerMode.value,
+          onChanged: (mode) {
+            pickerMode.value = mode;
+            if (inAlbum.value != SearchDisplayMode.off) {
+              inAlbum.value = mode == SearchMatchMode.include
+                  ? SearchDisplayMode.include
+                  : SearchDisplayMode.exclude;
+              onInAlbumChanged?.call(inAlbum.value);
+            }
+          },
+        ),
+        CheckboxListTile(
+          key: const Key('album_in_album'),
+          title: Text(context.t.search_filter_in_album),
+          subtitle: inAlbum.value == SearchDisplayMode.exclude ? Text(context.t.search_filter_exclude) : null,
+          value: inAlbum.value != SearchDisplayMode.off,
+          onChanged: (_) => toggleInAlbum(),
+        ),
         Padding(
           padding: const EdgeInsets.all(8),
           child: SearchField(

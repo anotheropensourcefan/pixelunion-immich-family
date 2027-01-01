@@ -100,8 +100,9 @@ class RemoteAlbumService {
     String? userId, [
     QuickFilterMode filterMode = QuickFilterMode.all,
     AlbumAccessIndex? access,
-    String? sharedWithUserId,
-  ]) {
+    String? sharedWithUserId, {
+    bool accessExclude = false,
+  }) {
     final lowerQuery = query.toLowerCase();
     List<RemoteAlbum> filtered = albums;
 
@@ -116,26 +117,26 @@ class RemoteAlbumService {
     }
 
     if (userId != null) {
-      switch (filterMode) {
-        case QuickFilterMode.myAlbums:
-          filtered = filtered.where((album) => album.ownerId == userId).toList();
-        case QuickFilterMode.sharedWithMe:
-          filtered = filtered.where((album) => album.ownerId != userId).toList();
-        case QuickFilterMode.editor:
-          if (access != null) {
-            filtered = filtered.where((album) => access.roleOf(album.id, userId) == AlbumUserRole.editor).toList();
-          }
-        case QuickFilterMode.viewer:
-          if (access != null) {
-            filtered = filtered.where((album) => access.roleOf(album.id, userId) == AlbumUserRole.viewer).toList();
-          }
-        case QuickFilterMode.sharedWithPerson:
-          if (access != null && sharedWithUserId != null) {
-            filtered = filtered.where((album) => access.containsUser(album.id, sharedWithUserId)).toList();
-          }
-        case QuickFilterMode.all:
-        case QuickFilterMode.autoAlbums:
-          break;
+      bool matchesAccess(RemoteAlbum album) {
+        switch (filterMode) {
+          case QuickFilterMode.myAlbums:
+            return album.ownerId == userId;
+          case QuickFilterMode.sharedWithMe:
+            return album.ownerId != userId;
+          case QuickFilterMode.editor:
+            return access == null || access.roleOf(album.id, userId) == AlbumUserRole.editor;
+          case QuickFilterMode.viewer:
+            return access == null || access.roleOf(album.id, userId) == AlbumUserRole.viewer;
+          case QuickFilterMode.sharedWithPerson:
+            return access == null || sharedWithUserId == null || access.containsUser(album.id, sharedWithUserId);
+          case QuickFilterMode.all:
+          case QuickFilterMode.autoAlbums:
+            return true;
+        }
+      }
+
+      if (filterMode != QuickFilterMode.all && filterMode != QuickFilterMode.autoAlbums) {
+        filtered = filtered.where((album) => accessExclude ? !matchesAccess(album) : matchesAccess(album)).toList();
       }
     }
 
