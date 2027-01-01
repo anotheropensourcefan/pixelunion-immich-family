@@ -6,14 +6,12 @@ class PersonOptionSheet extends StatelessWidget {
     super.key,
     this.onEditName,
     this.onEditBirthday,
-    this.onSelectFeaturedPhoto,
     this.onMergePeople,
     this.birthdayExists = false,
   });
 
   final VoidCallback? onEditName;
   final VoidCallback? onEditBirthday;
-  final VoidCallback? onSelectFeaturedPhoto;
   final VoidCallback? onMergePeople;
   final bool birthdayExists;
 
@@ -37,12 +35,6 @@ class PersonOptionSheet extends StatelessWidget {
               title: Text(birthdayExists ? context.t.edit_birthday : context.t.add_birthday, style: textStyle),
               onTap: onEditBirthday,
             ),
-            if (onSelectFeaturedPhoto != null)
-              ListTile(
-                leading: const Icon(Icons.account_box_outlined),
-                title: Text(context.t.select_featured_photo, style: textStyle),
-                onTap: onSelectFeaturedPhoto,
-              ),
             if (onMergePeople != null)
               ListTile(
                 leading: const Icon(Icons.merge),

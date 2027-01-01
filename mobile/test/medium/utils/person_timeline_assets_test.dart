@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline.repository.dart';
 import 'package:immich_mobile/utils/person_timeline_assets.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -65,5 +66,24 @@ void main() {
     final loaded = await loadPersonTimelineAssets(repository, userId: user.id, personId: person.id);
 
     expect(loaded.map((asset) => (asset as RemoteAsset).id), [asset.id]);
+  });
+
+  test('includes source photos on the target person after a merge', () async {
+    final user = await ctx.newUser();
+    final target = await ctx.newPerson(ownerId: user.id, name: 'Target');
+    final source = await ctx.newPerson(ownerId: user.id, name: 'Source');
+    final targetAsset = await ctx.newRemoteAsset(ownerId: user.id, createdAt: DateTime.utc(2024, 9, 3));
+    final sourceAsset = await ctx.newRemoteAsset(ownerId: user.id, createdAt: DateTime.utc(2024, 9, 2));
+    await ctx.newFace(assetId: targetAsset.id, personId: target.id);
+    await ctx.newFace(assetId: sourceAsset.id, personId: source.id);
+
+    await ctx.db.peopleDatabaseRepository.applyMerge(
+      target: Person(id: target.id, name: 'Target'),
+      sourceIds: [source.id],
+    );
+
+    final loaded = await loadPersonTimelineAssets(repository, userId: user.id, personId: target.id);
+
+    expect(loaded.map((asset) => (asset as RemoteAsset).id), [targetAsset.id, sourceAsset.id]);
   });
 }

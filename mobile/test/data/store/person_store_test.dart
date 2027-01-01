@@ -241,6 +241,24 @@ void main() {
     expect((await byId(target.id))?.name, 'Target');
   });
 
+  test('merge still returns the target when refreshing the person body is incomplete', () async {
+    final user = await ctx.newUser();
+    final target = await ctx.newPerson(ownerId: user.id, name: 'Target');
+    final source = await ctx.newPerson(ownerId: user.id, name: 'Source');
+    final asset = await ctx.newRemoteAsset(ownerId: user.id);
+    await ctx.newFace(assetId: asset.id, personId: source.id);
+
+    when(() => api.merge(any())).thenAnswer((_) async => 2);
+    when(() => api.get(target.id)).thenAnswer((_) async => Person(id: target.id, name: ''));
+
+    final merged = await container.read(Store.people).merge(targetId: target.id, sourceIds: [source.id]);
+
+    expect(merged.id, target.id);
+    expect(merged.name, 'Target');
+    expect(await byId(source.id), isNull);
+    expect((await byId(target.id))?.name, 'Target');
+  });
+
   test('merge leaves the DB untouched when the server rejects', () async {
     final user = await ctx.newUser();
     final target = await ctx.newPerson(ownerId: user.id, name: 'Target');

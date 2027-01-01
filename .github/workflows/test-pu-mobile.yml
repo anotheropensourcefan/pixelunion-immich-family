@@ -56,6 +56,16 @@ jobs:
           test/unit/filename_date/filename_date_repair_service_test.dart
           test/widgets/filename_date/filename_date_repair_page_test.dart
           test/presentation/pages/whats_new_page_test.dart
+          test/presentation/widgets/people/profile_picture_target_sheet_test.dart
+          test/unit/utils/face_crop_test.dart
+          test/unit/person_merge_parse_test.dart
+          test/unit/presentation/actions/set_profile_picture_action_test.dart
+          test/unit/utils/person_avatar_test.dart
+          test/unit/person_update_parse_test.dart
+          test/utils_legacy/action_button_utils_test.dart
+          test/medium/repositories/people_repository_test.dart
+          test/medium/utils/person_timeline_assets_test.dart
+          test/data/store/person_store_test.dart
           test/unit/utils/album_hidden_description_test.dart
           test/unit/utils/album_favorites_rename_test.dart
           test/unit/utils/companion_album_test.dart

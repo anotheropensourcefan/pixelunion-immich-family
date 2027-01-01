@@ -65,7 +65,6 @@ import 'package:immich_mobile/presentation/pages/memory_list.page.dart';
 import 'package:immich_mobile/presentation/pages/partner_detail.page.dart';
 import 'package:immich_mobile/presentation/pages/people_collection.page.dart';
 import 'package:immich_mobile/presentation/pages/person.page.dart';
-import 'package:immich_mobile/presentation/pages/person_featured_photo.page.dart';
 import 'package:immich_mobile/presentation/pages/person_merge.page.dart';
 import 'package:immich_mobile/presentation/pages/place.page.dart';
 import 'package:immich_mobile/presentation/pages/place_detail.page.dart';
@@ -191,7 +190,6 @@ class AppRouter extends RootStackRouter {
     AutoRoute(page: SyncStatusRoute.page, guards: [_duplicateGuard]),
     AutoRoute(page: PeopleCollectionRoute.page, guards: [_authGuard, _duplicateGuard]),
     AutoRoute(page: PersonRoute.page, guards: [_authGuard]),
-    AutoRoute(page: PersonFeaturedPhotoRoute.page, guards: [_authGuard, _duplicateGuard]),
     AutoRoute(page: PersonMergeRoute.page, guards: [_authGuard, _duplicateGuard]),
     AutoRoute(page: BackupOptionsRoute.page, guards: [_authGuard, _duplicateGuard]),
     AutoRoute(page: AlbumOptionsRoute.page, guards: [_authGuard, _duplicateGuard]),
