@@ -56,3 +56,5 @@ jobs:
           test/unit/filename_date/filename_date_repair_service_test.dart
           test/widgets/filename_date/filename_date_repair_page_test.dart
           test/presentation/pages/whats_new_page_test.dart
+          test/unit/utils/subalbum_name_test.dart
+          test/unit/services/subalbum_service_test.dart
