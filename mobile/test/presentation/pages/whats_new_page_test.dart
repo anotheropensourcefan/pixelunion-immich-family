@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/family_whats_new.model.dart';
 import 'package:immich_mobile/domain/models/feature_message.model.dart';
@@ -37,15 +38,20 @@ void main() {
     await tester.tap(find.text('PU Family'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Albums and sharing'), findsOneWidget);
-    expect(find.text('Automatic albums'), findsOneWidget);
-    expect(find.text('Search and selection'), findsOneWidget);
-    expect(find.text('Dates and metadata'), findsOneWidget);
-    expect(find.text('Fix photo dates'), findsOneWidget);
-    expect(find.textContaining('scans filenames for dates'), findsOneWidget);
+    final familyList = find.ancestor(of: find.text('Albums and sharing'), matching: find.byType(Scrollable));
 
-    await tester.scrollUntilVisible(find.text('Switch between PixelUnion servers'), 300);
-    expect(find.text('Switch between PixelUnion servers'), findsOneWidget);
-    expect(find.text('PixelUnion servers'), findsOneWidget);
+    Future<void> expectOnFamilyList(Finder finder) async {
+      await tester.scrollUntilVisible(finder, 200, scrollable: familyList);
+      expect(finder, findsOneWidget);
+    }
+
+    await expectOnFamilyList(find.text('Albums and sharing'));
+    await expectOnFamilyList(find.text('Automatic albums'));
+    await expectOnFamilyList(find.text('Search and selection'));
+    await expectOnFamilyList(find.text('Dates and metadata'));
+    await expectOnFamilyList(find.text('Fix photo dates'));
+    await expectOnFamilyList(find.textContaining('scans filenames for dates'));
+    await expectOnFamilyList(find.text('Switch between PixelUnion servers'));
+    await expectOnFamilyList(find.text('PixelUnion servers'));
   });
 }
