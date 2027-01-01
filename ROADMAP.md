@@ -410,7 +410,7 @@ Do **not** plan:
 
 **Original request:** Corriger les dates à l'import : voir Immich-Metadata-Update sur Github
 
-**Status:** Earlier date-repair flow is in the app. Latest device test (2027-01-01) found that grid view is not the same photo grid as the rest of the app, so selected photos are not visible, and opening one photo hits a Flutter assertion about dependents. Pattern editing still needs buttons that insert YY, YYYY, DD, MM, HH, and the second MM at the cursor. Patterns should use DD, MM, HH rather than `<day>`, `<month>`. Those requested changes are not done. **Local / Existing API.**
+**Status:** Implementation is in the app. Pattern and unmatched grid views use the same photo Timeline as the rest of the app, including visible selection. Opening one photo uses the same asset viewer path as the rest of the app. Pattern editing has buttons that insert YY, YYYY, DD, MM, HH, and the second MM at the cursor. Patterns use DD, MM, HH, and the other short tokens. Device retest is still needed. **Local / Existing API.**
 
 **Device test:** Follow-up asked for unmatched review, already-correct hiding, list/grid confirmation, current versus filename dates, and description recording for unmatched photos. That flow is now in the app. Device retest is still needed. Filenames are never renamed.
 
@@ -429,8 +429,9 @@ Do **not** plan:
 - Dates are often missing from metadata but present in the filename. Example: `20261218 photo de mamie` means 18 December 2026.
 - Library > **Fix photo dates** scans filenames, assigns each photo to the most specific pattern, and shows simple count cards ([`mobile/lib/presentation/pages/filename_date_repair.page.dart`](mobile/lib/presentation/pages/filename_date_repair.page.dart)).
 - The overview has no Accept / Edit / Reject and no Apply button. Opening a pattern shows current date and time, then the filename date when the calendar day differs ([`mobile/lib/presentation/pages/filename_date_pattern_grid.page.dart`](mobile/lib/presentation/pages/filename_date_pattern_grid.page.dart)).
-- Pattern grid view is a separate component from the rest of the app. Latest device test: selected photos are not visible, and opening one photo hits the Flutter dependents assertion.
-- Pattern editing still uses tokens such as `<day>` and `<month>`. There are no insert buttons for YY, YYYY, DD, MM, HH, and the second MM.
+- Pattern and unmatched grid views use the app Timeline, with the same visible selection checkmarks as other photo grids ([`mobile/lib/presentation/widgets/filename_date/filename_date_photo_grid.dart`](mobile/lib/presentation/widgets/filename_date/filename_date_photo_grid.dart)).
+- Opening one photo uses [`AssetViewerRoute`](mobile/lib/routing/router.dart), the same viewer path as the rest of the app.
+- Pattern editing shows YY, YYYY, DD, MM, HH, and MM buttons that insert those tokens at the cursor ([`mobile/lib/presentation/widgets/filename_date/filename_date_pattern_editor.dart`](mobile/lib/presentation/widgets/filename_date/filename_date_pattern_editor.dart)). Patterns use DD, MM, HH, and the other short tokens.
 - Each photo can be opened in the viewer, kept, or written. **Accept all** writes the remaining filename dates on that pattern screen. Already-correct calendar dates are never rewritten. The user always controls date and time.
 - Unmatched filenames open a Search-style list/grid. A manual date change writes `dateTimeOriginal` and records the date in the description ([`mobile/lib/domain/filename_date/filename_date_description.dart`](mobile/lib/domain/filename_date/filename_date_description.dart)).
 - Reload rescans filenames, descriptions, and local handled ids. Review decisions persist on the device.

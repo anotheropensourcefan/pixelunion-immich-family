@@ -1,4 +1,5 @@
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_tokens.dart';
 
 const builtinFilenameDatePatterns = <FilenameDatePattern>[
   FilenameDatePattern(
@@ -81,6 +82,14 @@ bool customRegexHasRequiredGroups(String regex) {
   return regex.contains('(?<year>') && regex.contains('(?<month>') && regex.contains('(?<day>');
 }
 
+bool filenameDatePatternInputIsValid(String input) {
+  final compiled = compileFilenameDatePatternInput(input);
+  if (compiled == null) {
+    return false;
+  }
+  return customRegexHasRequiredGroups(compiled) && tryCompileFilenameDateRegex(compiled) != null;
+}
+
 FilenameDateMatch? matchFilenameDate(String filename, FilenameDatePattern pattern) {
   final compiled = tryCompileFilenameDateRegex(pattern.regex);
   if (compiled == null) {
@@ -92,9 +101,13 @@ FilenameDateMatch? matchFilenameDate(String filename, FilenameDatePattern patter
     return null;
   }
 
-  final year = int.tryParse(_namedGroup(match, 'year') ?? '');
+  final yearRaw = _namedGroup(match, 'year') ?? '';
+  var year = int.tryParse(yearRaw);
   final month = int.tryParse(_namedGroup(match, 'month') ?? '');
   final day = int.tryParse(_namedGroup(match, 'day') ?? '');
+  if (year != null && yearRaw.length == 2) {
+    year += year >= 70 ? 1900 : 2000;
+  }
   if (year == null || month == null || day == null || !isValidCalendarDate(year, month, day)) {
     return null;
   }
