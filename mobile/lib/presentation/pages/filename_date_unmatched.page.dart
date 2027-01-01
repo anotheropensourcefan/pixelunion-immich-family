@@ -11,14 +11,13 @@ import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_photo_grid.dart';
 import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_widgets.dart';
-import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/filename_date_repair.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
-import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
 import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:immich_mobile/widgets/common/date_time_picker.dart';
@@ -35,11 +34,12 @@ class FilenameDateUnmatchedPage extends ConsumerStatefulWidget {
   ConsumerState<FilenameDateUnmatchedPage> createState() => _FilenameDateUnmatchedPageState();
 }
 
-class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatchedPage> {
+class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatchedPage>
+    with AutoRouteAwareStateMixin<FilenameDateUnmatchedPage> {
   _UnmatchedViewMode _viewMode = _UnmatchedViewMode.list;
   final _search = TextEditingController();
   final Set<String> _selected = {};
-  final Map<String, BaseAsset> _previewByKey = {};
+  List<BaseAsset> _gridSelected = const [];
   AssetType? _mediaType;
   bool _favoritesOnly = false;
   bool _archiveOnly = false;
@@ -57,6 +57,11 @@ class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatche
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  @override
+  void didPopNext() {
+    unawaited(_rescan());
   }
 
   Future<void> _rescan() async {
@@ -94,29 +99,6 @@ class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatche
       }
       return true;
     }).toList();
-  }
-
-  Future<void> _ensurePreviews(List<FilenameDateUnmatchedItem> items) async {
-    final missing = [
-      for (final item in items)
-        if (!_previewByKey.containsKey(item.asset.key)) item.asset,
-    ];
-    if (missing.isEmpty) {
-      return;
-    }
-    final preview = await ref.read(filenameDateRepairServiceProvider).loadPreviewAssets(missing);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      for (final asset in preview) {
-        final key = switch (asset) {
-          RemoteAsset(:final id) => 'remote:$id',
-          LocalAsset(:final id) => 'local:$id',
-        };
-        _previewByKey[key] = asset;
-      }
-    });
   }
 
   Future<String?> _ensureDescriptionPattern(FilenameDateAsset sample, DateTime date) async {
@@ -212,7 +194,10 @@ class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatche
         ref.read(toastServiceProvider).success(context.t.filename_date_repair_applied(count: items.length));
       }
       await _rescan();
-      setState(_selected.clear);
+      setState(() {
+        _selected.clear();
+        _gridSelected = const [];
+      });
     } catch (error, stack) {
       handleError(error, stack: stack, description: 'Failed to set unmatched filename dates');
     } finally {
@@ -235,9 +220,12 @@ class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatche
     await _rescan();
   }
 
-  Future<void> _openViewer(FilenameDateUnmatchedItem item, int index) async {
-    await context.pushRoute(
-      FilenameDateViewerRoute(patternId: '', initialIndex: index, unmatched: true, assetKey: item.asset.key),
+  Future<void> _openViewer(FilenameDateUnmatchedItem item, List<FilenameDateUnmatchedItem> items) async {
+    await openFilenameDateAssetViewer(
+      context: context,
+      ref: ref,
+      assets: [for (final unmatched in items) unmatched.asset],
+      assetKey: item.asset.key,
     );
     await _rescan();
   }
@@ -250,14 +238,12 @@ class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatche
       datesToFixOnly: repair.datesToFixOnly,
     );
     final items = _filtered(unmatched);
-    final selectedItems = items.where((item) => _selected.contains(item.asset.key)).toList();
     final showGrid = _viewMode == _UnmatchedViewMode.grid;
+    final selectedItems = showGrid
+        ? items.where((item) => _gridSelected.any((asset) => filenameDatePreviewKey(asset) == item.asset.key)).toList()
+        : items.where((item) => _selected.contains(item.asset.key)).toList();
     final albums = ref.watch(remoteAlbumProvider).albums;
     final readonly = ref.watch(readonlyModeProvider);
-
-    if (showGrid) {
-      unawaited(_ensurePreviews(items));
-    }
 
     return Scaffold(
       appBar: AppBar(
@@ -269,6 +255,8 @@ class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatche
                 ? null
                 : () => setState(() {
                     _viewMode = showGrid ? _UnmatchedViewMode.list : _UnmatchedViewMode.grid;
+                    _selected.clear();
+                    _gridSelected = const [];
                   }),
             icon: Icon(showGrid ? Icons.view_list_outlined : Icons.grid_view_outlined),
           ),
@@ -374,7 +362,7 @@ class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatche
               ],
             ),
           ),
-          if (_selected.isNotEmpty)
+          if (selectedItems.isNotEmpty)
             TextButton(
               onPressed: readonly || _busy ? null : () => unawaited(_setDate(selectedItems)),
               child: Text(context.t.edit_date_and_time),
@@ -418,7 +406,7 @@ class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatche
               });
               return;
             }
-            unawaited(_openViewer(item, index));
+            unawaited(_openViewer(item, items));
           },
           onLongPress: () => setState(() => _selected.add(item.asset.key)),
         );
@@ -427,23 +415,9 @@ class _FilenameDateUnmatchedPageState extends ConsumerState<FilenameDateUnmatche
   }
 
   Widget _buildGrid(List<FilenameDateUnmatchedItem> items) {
-    return GridView.builder(
-      padding: const EdgeInsets.all(8),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
-      ),
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        final preview = _previewByKey[item.asset.key];
-        return InkWell(
-          onTap: () => unawaited(_openViewer(item, index)),
-          onLongPress: () => setState(() => _selected.add(item.asset.key)),
-          child: preview == null ? const ColoredBox(color: Colors.black12) : Thumbnail.fromAsset(asset: preview),
-        );
-      },
+    return FilenameDatePhotoGrid(
+      assets: [for (final item in items) item.asset],
+      onSelectionChanged: (selected) => setState(() => _gridSelected = selected),
     );
   }
 }

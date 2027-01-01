@@ -62,6 +62,53 @@ class SubalbumName {
     ];
   }
 
+  static int directChildCount(RemoteAlbum parent, List<RemoteAlbum> albums) {
+    return directChildren(parent, albums).length;
+  }
+
+  /// Album-list subtitle: item count, then subalbum count when the album has
+  /// children, then the ownership label.
+  static String listSubtitle({
+    required String itemsLabel,
+    required int subalbumCount,
+    required String subalbumsLabel,
+    required String ownershipLabel,
+  }) {
+    if (subalbumCount <= 0) {
+      return '$itemsLabel • $ownershipLabel';
+    }
+
+    return '$itemsLabel • $subalbumsLabel • $ownershipLabel';
+  }
+
+  /// Missing `{parent}` names for nested albums, including intermediate
+  /// ancestors. Parents are listed before their children so they can be
+  /// created in that order.
+  static List<String> missingParentNames(Iterable<RemoteAlbum> albums, {Iterable<String>? existingNames}) {
+    final names = {...(existingNames ?? albums.map((album) => album.name))};
+    final missing = <String>{};
+
+    for (final album in albums) {
+      var parent = parentPath(album.name);
+      while (parent != null) {
+        if (!names.contains(parent)) {
+          missing.add(parent);
+          names.add(parent);
+        }
+        parent = parentPath(parent);
+      }
+    }
+
+    final ordered = missing.toList()
+      ..sort((a, b) {
+        final depth = _depth(a).compareTo(_depth(b));
+        return depth != 0 ? depth : a.compareTo(b);
+      });
+    return ordered;
+  }
+
+  static int _depth(String name) => separator.allMatches(name).length;
+
   static String displayName(RemoteAlbum album, List<RemoteAlbum> albums) {
     return isNested(album, albums) ? leafName(album.name) : album.name;
   }

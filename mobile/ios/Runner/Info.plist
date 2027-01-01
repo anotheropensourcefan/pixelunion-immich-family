@@ -140,7 +140,7 @@
     <key>NSLocationUsageDescription</key>
     <string>We require this permission to access the local WiFi name</string>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>We require this permission to access the local WiFi name</string>
+    <string>We require this permission to access the local WiFi name and to sort places by distance</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>We need to access the microphone to let you take beautiful video using this app</string>
     <key>NSPhotoLibraryAddUsageDescription</key>

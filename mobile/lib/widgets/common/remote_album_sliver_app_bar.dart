@@ -5,6 +5,7 @@ import 'dart:ui';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/utils/album_hidden_description.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/sliver_app_bar/item_count_text.widget.dart';
@@ -260,14 +261,14 @@ class _ExpandedBackgroundState extends ConsumerState<_ExpandedBackground> with S
                     builder: (context, constraints) => _DynamicText(text: displayTitle, maxWidth: constraints.maxWidth),
                   ),
                 ),
-                if (currentAlbum.description.isNotEmpty)
+                if (AlbumHiddenDescription.visible(currentAlbum.description).isNotEmpty)
                   GestureDetector(
                     onTap: widget.onEditTitle,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 80),
                       child: SingleChildScrollView(
                         child: Text(
-                          currentAlbum.description,
+                          AlbumHiddenDescription.visible(currentAlbum.description),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 14,

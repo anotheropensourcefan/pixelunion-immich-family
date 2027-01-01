@@ -62,7 +62,7 @@ Status labels used below:
 11. Sort by on On this device, Library > People, and Library > Places.
 12. Switch between PixelUnion servers, and add or remove accessible servers by hand.
 13. Group by Year.
-14. Subalbums via `{parent} > {album}` names. If no album exists whose name is the parent, create that parent album automatically.
+14. Subalbums via `{parent} > {album}` names, nested to any depth. If no album exists whose name is the parent, create that parent album automatically. On the album list, an album with subalbums shows the subalbum count after the item count and before the ownership label.
 15. Later / not necessary: link recognized people to a server name, a phone contact, a Geneanet id, and a PixelUnion user.
 16. Settings What's new: two tabs, PixelUnion and PU Family. The PU Family tab lists every family feature added on top of PixelUnion.
 
@@ -306,7 +306,7 @@ Latest follow-up: one shared filter system, with the tweaks above. Album-list Au
 
 The family flow is: the owner still sees the whole original album; the other person is shared a companion album that contains only that album’s favorites. **Viewer light** is not needed. On the family Android app the owner still sees **one** album. The two server names only show up on PC, web, and official apps.
 
-**Status:** Implementation is in the app for 8a and 8b. Device retest is still needed. Latest device test (2027-01-01) asked that changing the naming convention prompt, before save, whether to rename current albums to the new convention. That prompt and rename are not done. Item 17 access inheritance stays independent and does not cascade. **Local / Existing API.**
+**Status:** Implementation is in the app for 8a and 8b. Changing the naming convention now asks, before save, whether to rename current albums. If accepted, the new marker is added and the old one is removed. Device retest is still needed. Item 17 access inheritance stays independent and does not cascade. **Local / Existing API.**
 
 **Device test:** Previous note was WIP. Role picker, change role, favorites-only companion albums, and the naming setting are now in the app. Device retest is still needed.
 
@@ -325,7 +325,7 @@ The family flow is: the owner still sees the whole original album; the other per
 
 ### 8b. Favorites-only share via companion album
 
-**Status:** Implementation is in the app. Share can send the original album or a favorites-only companion album. Naming is a setting. The family Android album list hides companion albums when the parent is visible. Latest request: changing that naming convention must ask, before save, whether to rename current albums. That rename prompt is not done. **Local / Existing API.** No server role change. Item 17 stays independent.
+**Status:** Implementation is in the app. Share can send the original album or a favorites-only companion album. Naming is a setting. Changing that naming convention asks, before save, whether to rename current albums. If accepted, current albums get the new marker and lose the old one. The family Android album list hides companion albums when the parent is visible. Device retest is still needed. **Local / Existing API.** No server role change. Item 17 stays independent.
 
 - For each family album, the Android app maintains a companion album that holds only that album’s favorites.
 - The owner keeps using the original album and sees every photo in it.
@@ -357,11 +357,11 @@ The family flow is: the owner still sees the whole original album; the other per
 **Current state**
 
 - [`CompanionAlbumService`](mobile/lib/domain/services/companion_album.service.dart) creates or finds the companion from the stored naming rule, keeps membership in sync with owner favorites, and renames the companion when the parent is renamed.
-- Settings > Albums holds the naming setting: which album is marked, prefix or suffix, and marker text. Default marker: ` 🤍`. Default marks the favorites album ([`mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart`](mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart)). Changing the convention does not yet ask whether to rename current albums.
+- Settings > Albums holds the naming setting: which album is marked, prefix or suffix, and marker text. Default marker: ` 🤍`. Default marks the favorites album ([`mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart`](mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart)). Saving a changed convention asks whether to rename current albums. If the user accepts, [`CompanionAlbumService.applyNamingChange`](mobile/lib/domain/services/companion_album.service.dart) adds the new marker and removes the old one.
 - Share offers **Share all** or **Share favorites only**. Favorites-only invites the companion album ([`mobile/lib/presentation/widgets/album/album_share.dart`](mobile/lib/presentation/widgets/album/album_share.dart)).
 - The family Android Albums tab, album pickers, and photo **Appears in** hide a companion when its parent is also visible. Official web, PC, and PixelUnion apps still show both server names.
 - Album options list favorites-only members under a separate heading when they are shared only on the companion.
-- Sharing a parent still does not share subalbums. That stays item 17 WIP.
+- Sharing a parent still does not share subalbums. Access inheritance stays independent and does not cascade.
 
 ---
 
@@ -412,7 +412,7 @@ Do **not** plan:
 
 **Original request:** Corriger les dates à l'import : voir Immich-Metadata-Update sur Github
 
-**Status:** Earlier date-repair flow is in the app. Latest device test (2027-01-01) found that grid view is not the same photo grid as the rest of the app, so selected photos are not visible, and opening one photo hits a Flutter assertion about dependents. Pattern editing still needs buttons that insert YY, YYYY, DD, MM, HH, and the second MM at the cursor. Patterns should use DD, MM, HH rather than `<day>`, `<month>`. Those requested changes are not done. **Local / Existing API.**
+**Status:** Implementation is in the app. Pattern and unmatched grid views use the same photo Timeline as the rest of the app, including visible selection. Opening one photo uses the same asset viewer path as the rest of the app. Pattern editing has buttons that insert YY, YYYY, DD, MM, HH, and the second MM at the cursor. Patterns use DD, MM, HH, and the other short tokens. Device retest is still needed. **Local / Existing API.**
 
 **Device test:** Follow-up asked for unmatched review, already-correct hiding, list/grid confirmation, current versus filename dates, and description recording for unmatched photos. That flow is now in the app. Device retest is still needed. Filenames are never renamed.
 
@@ -431,8 +431,9 @@ Do **not** plan:
 - Dates are often missing from metadata but present in the filename. Example: `20261218 photo de mamie` means 18 December 2026.
 - Library > **Fix photo dates** scans filenames, assigns each photo to the most specific pattern, and shows simple count cards ([`mobile/lib/presentation/pages/filename_date_repair.page.dart`](mobile/lib/presentation/pages/filename_date_repair.page.dart)).
 - The overview has no Accept / Edit / Reject and no Apply button. Opening a pattern shows current date and time, then the filename date when the calendar day differs ([`mobile/lib/presentation/pages/filename_date_pattern_grid.page.dart`](mobile/lib/presentation/pages/filename_date_pattern_grid.page.dart)).
-- Pattern grid view is a separate component from the rest of the app. Latest device test: selected photos are not visible, and opening one photo hits the Flutter dependents assertion.
-- Pattern editing still uses tokens such as `<day>` and `<month>`. There are no insert buttons for YY, YYYY, DD, MM, HH, and the second MM.
+- Pattern and unmatched grid views use the app Timeline, with the same visible selection checkmarks as other photo grids ([`mobile/lib/presentation/widgets/filename_date/filename_date_photo_grid.dart`](mobile/lib/presentation/widgets/filename_date/filename_date_photo_grid.dart)).
+- Opening one photo uses [`AssetViewerRoute`](mobile/lib/routing/router.dart), the same viewer path as the rest of the app.
+- Pattern editing shows YY, YYYY, DD, MM, HH, and MM buttons that insert those tokens at the cursor ([`mobile/lib/presentation/widgets/filename_date/filename_date_pattern_editor.dart`](mobile/lib/presentation/widgets/filename_date/filename_date_pattern_editor.dart)). Patterns use DD, MM, HH, and the other short tokens.
 - Each photo can be opened in the viewer, kept, or written. **Accept all** writes the remaining filename dates on that pattern screen. Already-correct calendar dates are never rewritten. The user always controls date and time.
 - Unmatched filenames open a Search-style list/grid. A manual date change writes `dateTimeOriginal` and records the date in the description ([`mobile/lib/domain/filename_date/filename_date_description.dart`](mobile/lib/domain/filename_date/filename_date_description.dart)).
 - Reload rescans filenames, descriptions, and local handled ids. Review decisions persist on the device.
@@ -498,7 +499,7 @@ This section merges items 11, 16, and 19, plus the album parts of the 2027-01-01
 - Item 16: when saving a local folder to an album, define a source and a target. Example: phone folder `Christmas` must go to album `Happy Christmas!`.
 - Item 19: Automatic albums. Use search, combine any filters accessible through search, then next to "select all", have a button "add to automatic album" or shorter "auto album" (a wand could be a great icon).
 
-**Status:** Earlier folder import, source/target mapping, and Search auto albums are in the app. Latest device test (2027-01-01) asked to treat the album as the organization unit. Current cloud backup cannot choose the destination album. Folder import is buggy and does not sync. The requested album model is not done. **Local / Existing API.** The linked desktop tool is the wrong primary tool for hosted PixelUnion.
+**Status:** Implementation is in the app. Any album can sync from one or more local folders and can have filter rules. Adding photos by hand is always allowed. Those options live in a hidden album-description block and are edited in album options. The album list shows sync and auto icons, and one button filters All / Auto / Sync. Creating an album with **+** offers settings, sync, and auto after add assets. Folder import keeps syncing, and a local folder can target an album. Device retest is still needed. **Local / Existing API.** The linked desktop tool is the wrong primary tool for hosted PixelUnion.
 
 **Device test**
 
@@ -517,9 +518,11 @@ The 2027-01-01 heading listed item 18 with 11, 16, and 19. The body of that note
 - **On this device** list rows, the opened local folder timeline, and the list app bar can start **Import as album** ([`mobile/lib/presentation/pages/local_album.page.dart`](mobile/lib/presentation/pages/local_album.page.dart), [`mobile/lib/presentation/pages/local_timeline.page.dart`](mobile/lib/presentation/pages/local_timeline.page.dart)).
 - After picking a local folder, the user can choose an existing album or create one with another name. The mapping is stored on `linkedRemoteAlbumId`. Changing the target moves that folder’s already uploaded photos. Example: source `Christmas` on the phone, target `Happy Christmas!` on the server.
 - [`SyncLinkedAlbumService`](mobile/lib/domain/services/sync_linked_album.service.dart) can create or reuse a remote album for a local folder without requiring the global `syncAlbums` backup setting, and can link by explicit album id when the names differ.
-- Current cloud backup cannot choose the destination album. Backup album sync still matches unlinked folders by the local folder name. Folder import is buggy and does not sync.
-- Search results show a wand **Auto album** next to **Select all** ([`mobile/lib/presentation/widgets/search/auto_album_timeline_button.widget.dart`](mobile/lib/presentation/widgets/search/auto_album_timeline_button.widget.dart)). The Albums tab has an **Auto albums** filter. An auto album can change filters. **Also keep photos I add** is optional and off by default.
-- Auto-album records live in local `Store` on this phone ([`mobile/lib/infrastructure/repositories/auto_album.repository.dart`](mobile/lib/infrastructure/repositories/auto_album.repository.dart)). Manual extras and manual excludes are stored only in those local records. Another phone, or official apps, see a normal album whose membership last changed when this family client synced.
+- Album options store sync folders and filter rules in a hidden description block ([`mobile/lib/domain/utils/album_hidden_description.dart`](mobile/lib/domain/utils/album_hidden_description.dart)). The family app hides that block and edits it only in album options.
+- Any album can sync from one or more local folders through [`AlbumFolderSyncService`](mobile/lib/domain/services/album_folder_sync.service.dart). Folder import writes the same sync rule, so later photos from that folder keep joining the album. A local folder can target an album whose name differs from the folder name.
+- Any album can have filter rules. An auto album is a normal album. Adding photos by hand is always allowed. Search **Auto album** still creates or replaces those rules.
+- Manual extras and manual excludes stay in local `Store` on this phone ([`mobile/lib/infrastructure/repositories/auto_album.repository.dart`](mobile/lib/infrastructure/repositories/auto_album.repository.dart)). Another phone, or official apps, see a normal album whose membership last changed when this family client synced.
+- The Albums tab shows sync and auto icons. One button filters **All** / **Auto** / **Sync**. Creating an album with **+** offers settings, sync, and auto after add assets.
 - **Change filters** opens Search with the saved filters and a Save filters action. There is no Cancel control to leave that edit without saving.
 - CLIP / context Search with structured filters such as **Shared with**, **I am**, exclude, or only-this-person keeps one ranked page of up to 1000 results ([`mobile/lib/domain/services/search.service.dart`](mobile/lib/domain/services/search.service.dart)). An auto album from that Search can only keep that ranked set.
 - Immich albums have no saved-search or live-query field ([`server/src/schema/tables/album.table.ts`](server/src/schema/tables/album.table.ts)). `POST /api/albums` creates a normal album. Membership is only the assets currently in the album.
@@ -568,7 +571,7 @@ The 2027-01-01 heading listed item 18 with 11, 16, and 19. The body of that note
 2. Show progress in a way that still lets the user browse photos, albums, and settings.
 3. Keep cancel available, and still open the album when the job finishes if the user is waiting for it.
 
-Latest follow-up: album options for sync and auto, hidden description storage, All / Auto / Sync, and **+** offering settings, sync, and auto after add assets. Current cloud backup cannot choose the destination album. Folder import is buggy and does not sync.
+Latest follow-up: album options for sync and auto, hidden description storage, All / Auto / Sync, and **+** offering settings, sync, and auto after add assets are in the app. Folder import now keeps syncing to the chosen album. Device retest is still needed.
 
 ---
 
@@ -576,7 +579,7 @@ Latest follow-up: album options for sync and auto, hidden description storage, A
 
 **Original request:** a way to sort by in a list. Confirmed list: **On this device**. Latest request: add Sort by on Library > People and Library > Places.
 
-**Status:** On this device sort is in the app. The full **On this device** list can sort by folder name, item count, or newest photo, including reverse order, and the choice is persisted. The Library preview card stays newest-first. Device retest is still needed. Latest device test (2027-01-01) asked for Sort by on Library > People and Library > Places. Those two lists are not done. **Local.**
+**Status:** Implementation is in the app. On this device sort is unchanged. Library > People can sort by next birthday with the birthday date, newest photo, or item count with the count. Library > Places can sort by closest with km from the current location, newest photo, or item count with the count. Closest asks for location consent, one time or all time. If the user refuses, they cannot sort by closest. Device retest is still needed. **Local.**
 
 **Latest device test (2027-01-01):** Add Sort by in Library > People and Library > Places.
 
@@ -600,7 +603,9 @@ Places:
 - Sort mode and reverse are stored in local album settings and applied by [`localAlbumProvider`](mobile/lib/providers/infrastructure/album.provider.dart).
 - The repository already supports `name`, `assetCount`, and `newestAsset` ([`mobile/lib/infrastructure/repositories/local_album.repository.dart`](mobile/lib/infrastructure/repositories/local_album.repository.dart)).
 - [`localAlbumPreviewProvider`](mobile/lib/providers/infrastructure/album.provider.dart) keeps the Library card on newest photos.
-- Library > People and Library > Places do not yet have Sort by. Places closest does not yet ask for location consent.
+- Library > People has [`PeopleSortButton`](mobile/lib/presentation/widgets/people/people_sort_button.widget.dart) for next birthday, newest photo, and item count. Next birthday shows the birthday date. Item count shows the count. People without a birthday stay last.
+- Library > Places has [`PlaceSortButton`](mobile/lib/presentation/widgets/places/place_sort_button.widget.dart) for closest, newest photo, and item count. Closest shows km from the current location. Item count shows the count.
+- Closest asks for location consent, one time or all time ([`PlacesLocationConsentDialog`](mobile/lib/presentation/widgets/places/places_location_consent_dialog.dart)). If the user refuses, closest is not applied.
 
 **How to implement**
 
@@ -617,7 +622,7 @@ Places:
 
 **Original request:** a quick way to switch the server between multiple servers. Above **Sign out**, show **Switch to {server name}**. Show as many buttons as servers the user has access to.
 
-**Status:** Switch to server is in the app. The profile menu lists **Switch to {server name}** above Sign out for every other PixelUnion server already signed into on this phone. A still-valid saved session is restored; otherwise login opens for that host. Sign out still signs out of the current server only. Discovering the full portal environment list stays out of scope. Latest device test (2027-01-01) asked for a setting to add and remove accessible servers by hand, so the first switch does not require signing out and signing in again. That setting is not done. **Local.**
+**Status:** Implementation is in the app. Switch to server is unchanged. Settings > Accessible servers can add and remove PixelUnion servers by hand, so the first switch does not require signing out and signing in again. A server added there has no saved session, so Switch to that server opens login for that host while the current session stays parked. Device retest is still needed. **Local.**
 
 **Latest device test (2027-01-01):** Add a setting where the user can control which servers are accessible. The user must be able to add and remove servers by hand. This removes the need to first sign out, then reconnect with the other server, for the first time.
 
@@ -626,7 +631,8 @@ Places:
 - Profile menu is [`mobile/lib/widgets/common/app_bar_dialog/app_bar_dialog.dart`](mobile/lib/widgets/common/app_bar_dialog/app_bar_dialog.dart). Switch rows sit above Sign out ([`mobile/lib/widgets/common/app_bar_dialog/app_bar_switch_servers.dart`](mobile/lib/widgets/common/app_bar_dialog/app_bar_switch_servers.dart)).
 - Saved servers, display names, and parked sessions live in [`mobile/lib/services/pu_saved_servers.service.dart`](mobile/lib/services/pu_saved_servers.service.dart). Switching is [`mobile/lib/services/pu_server_switch.service.dart`](mobile/lib/services/pu_server_switch.service.dart).
 - PixelUnion login still picks one `*.pixelunion.eu` environment through the portal ([`mobile/lib/services/pu_login.service.dart`](mobile/lib/services/pu_login.service.dart)). After that login, the host is added to the local list.
-- There is no setting to add or remove an accessible server by hand. The first switch to a new server still depends on having signed into that server on this phone.
+- Settings > **Accessible servers** ([`AccessibleServersSettings`](mobile/lib/widgets/settings/accessible_servers_settings.dart)) lists saved servers and can add or remove them by hand. The current server cannot be removed.
+- A server added by hand appears in **Switch to {server name}**. The first switch opens login for that host without signing out of the current server.
 - The profile drawer still shows the server URL ([`mobile/lib/widgets/common/app_bar_dialog/app_bar_server_info.dart`](mobile/lib/widgets/common/app_bar_dialog/app_bar_server_info.dart)).
 - Networking “endpoint switching” only swaps LAN/external URLs for the **same** server.
 
@@ -673,7 +679,7 @@ Places:
 
 ## 16. Source folder and target album
 
-**Status:** Merged into item 11. The earlier mapping is in the app: after picking a local folder, the user can choose an existing album or create one with another name. Latest device test: current cloud backup cannot choose the destination album, and folder import is buggy and does not sync. The requested album sync options are not done.
+**Status:** Merged into item 11. After picking a local folder, the user can choose an existing album or create one with another name. Folder import now keeps that mapping as album sync. Device retest is still needed.
 
 **Device test:** Device retest of the source/target mapping is still useful.
 
@@ -685,9 +691,9 @@ Places:
 
 **Original request:** having the ability to have subalbums. Low priority.
 
-**Status:** Naming workaround is in the app. Access inheritance stays **WIP** and must not cascade. Latest device test (2027-01-01) asked that if no album exists whose name is the parent, the app create that parent album automatically. That auto-create is not done. The user also asked: "Also add support for infinitely nested subalbums". The family app must support subalbums nested to any depth, not only one level. Infinitely nested subalbums are requested and not done. **Workaround.** Immich albums stay a flat list. Nested albums are ordinary albums whose server names use `{parent} > {album}`. True nested albums still need a PixelUnion/Immich server change.
+**Status:** Naming workaround is in the app, including subalbums nested to any depth, automatic creation of a missing parent album, and the album-list subalbum count. Access inheritance stays **WIP** and must not cascade. **Workaround.** Immich albums stay a flat list. Nested albums are ordinary albums whose server names use `{parent} > {album}`. True nested albums still need a PixelUnion/Immich server change.
 
-**Latest device test (2027-01-01):** Support the case where there is no album named after the parent on the server. In this case, the app must create that parent album automatically. Access inheritance stays independent. Also: "Also add support for infinitely nested subalbums". The family app must support subalbums nested to any depth, not only one level. Requested, not done.
+**Latest device test (2027-01-01):** Support the case where there is no album named after the parent on the server. In this case, the app creates that parent album automatically. Access inheritance stays independent. Also: "Also add support for infinitely nested subalbums". The family app supports subalbums nested to any depth. Also: "For albums with subalbums, show in the list of albums after \"0 items\" and before \"owned\", \"2 subalbums\"". On the album list, an album that has subalbums shows the subalbum count after the item count and before the ownership label. Example: "0 items", then "2 subalbums", then "owned".
 
 **Current state**
 
@@ -695,17 +701,19 @@ Places:
 - Official web, PC, and PixelUnion apps still show one full album name per album.
 - The family Android app groups children under the parent: tap `{parent}`, then tap `{album}`. Nested children are hidden on the Albums tab when their parent is visible. Search and add-to-album pickers still list every album with the full server name.
 - Opening a parent shows its own photos and its direct child albums. A nested album title shows the leaf name. **Create subalbum** stores `{parent} > {leaf}` and does not copy parent sharing or roles.
-- The family app does not yet support subalbums nested to any depth. The current grouping is one level.
-- If a child is named `{parent} > {album}` and no album exists whose name is `{parent}`, the app does not yet create that parent album automatically.
-- Renaming a nested album edits the leaf only. Renaming a parent rewrites descendant prefixes for albums the current user can update. Deleting a parent does not delete children; those children appear as orphans on the top-level list.
+- The family app supports subalbums nested to any depth. Example: `Vacances > Plage > Matin`. Opening `Vacances` shows `Plage`; opening `Plage` shows `Matin`.
+- If a child is named `{parent} > {album}` and no album exists whose name is `{parent}`, the app creates that parent album automatically. Missing intermediate ancestors are created too. The new parent is a normal album owned by the current user. Sharing and roles are not copied from the child.
+- On the album list, an album that has subalbums shows the subalbum count after the item count and before the ownership label. Example: "0 items", then "2 subalbums", then "owned". The count is the number of direct child albums.
+- Renaming a nested album edits the leaf only. Renaming a parent rewrites descendant prefixes for albums the current user can update. Deleting a parent does not delete children; the next album refresh recreates a missing parent when a nested child still uses that name.
 - Access inheritance stays independent. Sharing a parent does **not** share children.
 
 **How it looks**
 
 - On the server, and in official apps: the child album name is `{parent} > {album}`. Example: parent `Vacances`, child `Vacances > Plage`.
 - On the family Android app: tap `{parent}`, then tap `{album}`. The app hides the `{parent} > ` prefix and shows the nested albums inside the parent.
-- The family app must support subalbums nested to any depth, not only one level. Example: `Vacances > Plage > Matin`.
-- If no album exists whose name is the parent, create that parent album automatically.
+- The family app supports subalbums nested to any depth. Example: `Vacances > Plage > Matin`.
+- If no album exists whose name is the parent, the app creates that parent album automatically.
+- On the album list, an album that has subalbums shows the subalbum count after the item count and before the ownership label. Example: "0 items", then "2 subalbums", then "owned".
 - Changing a parent album’s settings, such as who has access, does **not** change the children. Access inheritance is still **WIP** and needs more thought before any cascade is built.
 
 **How it was implemented**
@@ -715,8 +723,9 @@ Places:
 3. Opening a parent shows its direct photos and its child albums. Tapping a child opens that album.
 4. Official apps keep showing the full server names, so the hierarchy stays readable outside this app.
 5. Do not copy parent sharing, roles, or other settings onto children.
-6. If no album exists whose name is the parent, create that parent album automatically with existing album APIs.
-7. Support subalbums nested to any depth in the family app, using the same `{parent} > {album}` naming workaround. This is requested and not done.
+6. If no album exists whose name is the parent, create that parent album automatically with existing album APIs. Create missing intermediate ancestors as well.
+7. Support subalbums nested to any depth in the family app, using the same `{parent} > {album}` naming workaround.
+8. On the album list, an album that has subalbums shows the subalbum count after the item count and before the ownership label. Example: "0 items", then "2 subalbums", then "owned".
 
 **Effort:** Medium. True nested albums remain **Server** and blocked.
 
@@ -764,7 +773,7 @@ Places:
 
 ## 19. Automatic albums
 
-**Status:** Merged into item 11. The earlier Search wand, Auto albums filter, change filters, and optional manual extras are in the app. Latest device test: any album can have filter rules, an auto album is a normal album, and adding photos by hand is always allowed. Those requested changes are not done.
+**Status:** Merged into item 11. Any album can have filter rules, an auto album is a normal album, and adding photos by hand is always allowed. Device retest is still needed.
 
 **Device test:** This item was a Missing proposal. The client flow is now in the app. Device retest is still needed.
 
@@ -806,7 +815,7 @@ These stay documented and unimplemented unless the family later self-hosts a ser
 | Viewer light                   | No fourth album role                                                                  | Not needed. Share the companion favorites album instead                                             |
 | Full DigiKam write/search      | Immich stores/searches only a subset; hosted users cannot run sidecar filesystem jobs | Not a priority. Save only fields `PUT /assets` and tags already support                             |
 | External-library folder import | `/api/libraries` is blocked                                                           | In-app album sync or import from selected local folders, after upload through the normal album API  |
-| Nested albums                  | Immich albums have no parent/child field                                              | Name children `{parent} > {album}` on the server; family app shows tap parent, then tap album. If the parent album is missing, create it automatically. |
+| Nested albums                  | Immich albums have no parent/child field                                              | Done: name children `{parent} > {album}` on the server; family app shows tap parent, then tap album, nested to any depth; missing parents are created automatically; album list shows the subalbum count |
 
 Displaying and setting the existing **owner / editor / viewer** roles is **not** blocked. Favorites-only sharing, filename-date repair, and album folder sync are **local**.
 
@@ -860,7 +869,7 @@ No server change is required for a read-only calendar overlay, but it is out of 
 
 **Original request:** having the ability to have subalbums
 
-**Status:** Naming workaround is in the app. See item 17. Access inheritance stays WIP and must not cascade. Auto-creating a missing parent album is requested and not done.
+**Status:** Naming workaround is in the app. See item 17. Nested subalbums, missing-parent auto-create, and the album-list subalbum count are in the app. Access inheritance stays WIP and must not cascade.
 
 Keep the `{parent} > {album}` server names and the family-app tap-through. Do not auto-apply parent access changes to children.
 
@@ -880,9 +889,9 @@ Keep the `{parent} > {album}` server names and the family-app tap-through. Do no
 10. Sort by on On this device, Library > People, and Library > Places.
 11. Switch between PixelUnion servers, and add or remove accessible servers by hand.
 12. Group by Year.
-13. Subalbums via `{parent} > {album}` names. If no album exists whose name is the parent, create that parent album automatically. Access inheritance stays independent.
+13. Subalbums via `{parent} > {album}` names, nested to any depth. If no album exists whose name is the parent, the app creates that parent album automatically. On the album list, an album with subalbums shows the subalbum count after the item count and before the ownership label. Access inheritance stays independent.
 14. Device-test follow-ups already in the app still need retest: Photos-tab access overlay, earlier featured-photo save path, album filters All / Shared with / I am, Search **Shared with** / **I am**, background folder-to-album upload, **Import as album** on On this device, Folders Select all, auto-merge when a chosen person name already exists, On this device sort, item 8 roles and companion albums, and the earlier auto-album client flow.
-15. Latest device test (2027-01-01) requested changes are not done: drop **Select featured photo** and use **Set as**; shared filters; naming-convention rename prompt; date-repair grid and pattern buttons; album sync and auto options in a hidden description block; People and Places sort; add/remove accessible servers; auto-create a missing parent album.
+15. Latest device test (2027-01-01) requested changes are not done: drop **Select featured photo** and use **Set as**; shared filters; naming-convention rename prompt; date-repair grid and pattern buttons; album sync and auto options in a hidden description block; People and Places sort; add/remove accessible servers. Item 17 nested subalbums, missing-parent auto-create, and the album-list subalbum count are in the app.
 16. Item 18, linking recognized people, stays later and is not necessary. A person-filter album belongs to item 11. Item 12 stays later.
 17. Item 20: Settings What's new has a PixelUnion tab and a PU Family tab. The PU Family tab lists the family features added on top of PixelUnion.
 

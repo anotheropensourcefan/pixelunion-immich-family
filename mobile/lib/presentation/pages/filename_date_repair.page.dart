@@ -7,8 +7,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_tokens.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_pattern_editor.dart';
 import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_widgets.dart';
 import 'package:immich_mobile/providers/infrastructure/filename_date_repair.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
@@ -53,11 +55,12 @@ class FilenameDateRepairPage extends HookConsumerWidget {
     }
 
     Future<void> addCustomPattern() async {
-      final regex = await _editRegex(context, r'(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})');
-      if (regex == null) {
+      final edited = await showFilenameDatePatternEditor(context, initial: 'YYYYMMDD');
+      if (edited == null || edited.isEmpty) {
         return;
       }
-      if (!customRegexHasRequiredGroups(regex) || tryCompileFilenameDateRegex(regex) == null) {
+      final regex = compileFilenameDatePatternInput(edited);
+      if (regex == null || !filenameDatePatternInputIsValid(edited)) {
         if (context.mounted) {
           ref.read(toastServiceProvider).error(context.t.filename_date_repair_invalid_regex);
         }
@@ -66,7 +69,7 @@ class FilenameDateRepairPage extends HookConsumerWidget {
 
       final pattern = FilenameDatePattern(
         id: 'custom-${DateTime.now().millisecondsSinceEpoch}',
-        label: regex,
+        label: edited,
         regex: regex,
         builtin: false,
       );
@@ -265,30 +268,4 @@ class _DayMonthChooser extends StatelessWidget {
       ),
     );
   }
-}
-
-Future<String?> _editRegex(BuildContext context, String initial) async {
-  final controller = TextEditingController(text: initial);
-  final result = await showDialog<String>(
-    context: context,
-    builder: (context) {
-      return AlertDialog(
-        title: Text(context.t.filename_date_repair_edit_regex),
-        content: TextField(
-          controller: controller,
-          maxLines: 4,
-          decoration: InputDecoration(hintText: context.t.filename_date_repair_regex_hint),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.t.cancel)),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: Text(context.t.confirm),
-          ),
-        ],
-      );
-    },
-  );
-  controller.dispose();
-  return result;
 }

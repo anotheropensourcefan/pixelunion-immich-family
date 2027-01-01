@@ -5,6 +5,7 @@ import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_review.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_tokens.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:timezone/data/latest.dart';
 
@@ -327,5 +328,54 @@ void main() {
     expect(chosen.groups.single.pattern.id, 'day-first');
     expect(chosen.groups.single.candidates.single.match.day, 5);
     expect(chosen.groups.single.candidates.single.match.month, 6);
+  });
+
+  test('compiles YY, YYYY, DD, MM, HH, and the second MM into a matcher', () {
+    final regex = filenameDateTokensToRegex('IMG_YYYYMMDD_HHMMSS');
+    expect(regex, isNotNull);
+    final pattern = FilenameDatePattern(id: 'custom', label: 'IMG_YYYYMMDD_HHMMSS', regex: regex!, builtin: false);
+    final match = matchFilenameDate('IMG_20261218_091530.jpg', pattern);
+    expect(match?.year, 2026);
+    expect(match?.month, 12);
+    expect(match?.day, 18);
+    expect(match?.hour, 9);
+    expect(match?.minute, 15);
+    expect(match?.second, 30);
+  });
+
+  test('reads a two-digit YY year from a token pattern', () {
+    final regex = filenameDateTokensToRegex('YYMMDD');
+    final pattern = FilenameDatePattern(id: 'yy', label: 'YYMMDD', regex: regex!, builtin: false);
+    final match = matchFilenameDate('261218 photo.jpg', pattern);
+    expect(match?.year, 2026);
+    expect(match?.month, 12);
+    expect(match?.day, 18);
+  });
+
+  test('inserts a date token at the cursor', () {
+    final inserted = insertFilenameDateTokenAt(text: 'YYYY--DD', start: 5, end: 5, token: 'MM');
+    expect(inserted.text, 'YYYY-MM-DD');
+    expect(inserted.cursor, 7);
+  });
+
+  test('converts a named-group regex back to DD MM HH tokens', () {
+    expect(
+      filenameDateRegexToTokens(r'(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})'),
+      'YYYYMMDD',
+    );
+    expect(filenameDatePatternEditorText(label: 'YYYY-MM-DD', regex: 'unused'), 'YYYY-MM-DD');
+  });
+
+  test('keeps already matching calendar dates hidden and never treats a rename as required', () {
+    final result = scanFilenameDates([
+      FilenameDateAsset(
+        id: '1',
+        name: '20261218 photo de mamie.jpg',
+        createdAt: DateTime(2026, 12, 18, 21, 45),
+        isRemote: true,
+      ),
+    ], [compact]);
+    expect(visibleFilenameDateCandidates(result.groups.single, datesToFixOnly: true), isEmpty);
+    expect(result.groups.single.candidates.single.asset.name, '20261218 photo de mamie.jpg');
   });
 }
