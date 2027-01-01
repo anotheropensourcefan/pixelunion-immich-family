@@ -2,6 +2,7 @@ import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/asset_edit.model.dart';
 import 'package:immich_mobile/domain/models/exif.model.dart';
+import 'package:immich_mobile/domain/models/place_sort.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
@@ -74,6 +75,10 @@ class AssetService {
 
   Future<List<(String, String)>> getPlaces(String userId) {
     return _remoteRepository.getPlaces(userId);
+  }
+
+  Future<List<PlaceSummary>> getPlaceSummaries(String userId) {
+    return _remoteRepository.getPlaceSummaries(userId);
   }
 
   Future<(int local, int remote)> getAssetCounts() async {

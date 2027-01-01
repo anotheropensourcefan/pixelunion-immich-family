@@ -574,7 +574,7 @@ Latest follow-up: album options for sync and auto, hidden description storage, A
 
 **Original request:** a way to sort by in a list. Confirmed list: **On this device**. Latest request: add Sort by on Library > People and Library > Places.
 
-**Status:** On this device sort is in the app. The full **On this device** list can sort by folder name, item count, or newest photo, including reverse order, and the choice is persisted. The Library preview card stays newest-first. Device retest is still needed. Latest device test (2027-01-01) asked for Sort by on Library > People and Library > Places. Those two lists are not done. **Local.**
+**Status:** Implementation is in the app. On this device sort is unchanged. Library > People can sort by next birthday with the birthday date, newest photo, or item count with the count. Library > Places can sort by closest with km from the current location, newest photo, or item count with the count. Closest asks for location consent, one time or all time. If the user refuses, they cannot sort by closest. Device retest is still needed. **Local.**
 
 **Latest device test (2027-01-01):** Add Sort by in Library > People and Library > Places.
 
@@ -598,7 +598,9 @@ Places:
 - Sort mode and reverse are stored in local album settings and applied by [`localAlbumProvider`](mobile/lib/providers/infrastructure/album.provider.dart).
 - The repository already supports `name`, `assetCount`, and `newestAsset` ([`mobile/lib/infrastructure/repositories/local_album.repository.dart`](mobile/lib/infrastructure/repositories/local_album.repository.dart)).
 - [`localAlbumPreviewProvider`](mobile/lib/providers/infrastructure/album.provider.dart) keeps the Library card on newest photos.
-- Library > People and Library > Places do not yet have Sort by. Places closest does not yet ask for location consent.
+- Library > People has [`PeopleSortButton`](mobile/lib/presentation/widgets/people/people_sort_button.widget.dart) for next birthday, newest photo, and item count. Next birthday shows the birthday date. Item count shows the count. People without a birthday stay last.
+- Library > Places has [`PlaceSortButton`](mobile/lib/presentation/widgets/places/place_sort_button.widget.dart) for closest, newest photo, and item count. Closest shows km from the current location. Item count shows the count.
+- Closest asks for location consent, one time or all time ([`PlacesLocationConsentDialog`](mobile/lib/presentation/widgets/places/places_location_consent_dialog.dart)). If the user refuses, closest is not applied.
 
 **How to implement**
 
@@ -615,7 +617,7 @@ Places:
 
 **Original request:** a quick way to switch the server between multiple servers. Above **Sign out**, show **Switch to {server name}**. Show as many buttons as servers the user has access to.
 
-**Status:** Switch to server is in the app. The profile menu lists **Switch to {server name}** above Sign out for every other PixelUnion server already signed into on this phone. A still-valid saved session is restored; otherwise login opens for that host. Sign out still signs out of the current server only. Discovering the full portal environment list stays out of scope. Latest device test (2027-01-01) asked for a setting to add and remove accessible servers by hand, so the first switch does not require signing out and signing in again. That setting is not done. **Local.**
+**Status:** Implementation is in the app. Switch to server is unchanged. Settings > Accessible servers can add and remove PixelUnion servers by hand, so the first switch does not require signing out and signing in again. A server added there has no saved session, so Switch to that server opens login for that host while the current session stays parked. Device retest is still needed. **Local.**
 
 **Latest device test (2027-01-01):** Add a setting where the user can control which servers are accessible. The user must be able to add and remove servers by hand. This removes the need to first sign out, then reconnect with the other server, for the first time.
 
@@ -624,7 +626,8 @@ Places:
 - Profile menu is [`mobile/lib/widgets/common/app_bar_dialog/app_bar_dialog.dart`](mobile/lib/widgets/common/app_bar_dialog/app_bar_dialog.dart). Switch rows sit above Sign out ([`mobile/lib/widgets/common/app_bar_dialog/app_bar_switch_servers.dart`](mobile/lib/widgets/common/app_bar_dialog/app_bar_switch_servers.dart)).
 - Saved servers, display names, and parked sessions live in [`mobile/lib/services/pu_saved_servers.service.dart`](mobile/lib/services/pu_saved_servers.service.dart). Switching is [`mobile/lib/services/pu_server_switch.service.dart`](mobile/lib/services/pu_server_switch.service.dart).
 - PixelUnion login still picks one `*.pixelunion.eu` environment through the portal ([`mobile/lib/services/pu_login.service.dart`](mobile/lib/services/pu_login.service.dart)). After that login, the host is added to the local list.
-- There is no setting to add or remove an accessible server by hand. The first switch to a new server still depends on having signed into that server on this phone.
+- Settings > **Accessible servers** ([`AccessibleServersSettings`](mobile/lib/widgets/settings/accessible_servers_settings.dart)) lists saved servers and can add or remove them by hand. The current server cannot be removed.
+- A server added by hand appears in **Switch to {server name}**. The first switch opens login for that host without signing out of the current server.
 - The profile drawer still shows the server URL ([`mobile/lib/widgets/common/app_bar_dialog/app_bar_server_info.dart`](mobile/lib/widgets/common/app_bar_dialog/app_bar_server_info.dart)).
 - Networking “endpoint switching” only swaps LAN/external URLs for the **same** server.
 

@@ -9,6 +9,7 @@ import 'package:immich_mobile/data/db/main/table/remote/stack.drift.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/asset_edit.model.dart';
 import 'package:immich_mobile/domain/models/exif.model.dart';
+import 'package:immich_mobile/domain/models/place_sort.dart';
 import 'package:immich_mobile/domain/models/stack.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/remote_asset.repository.drift.dart';
 import 'package:immich_mobile/utils/option.dart';
@@ -86,36 +87,64 @@ class RemoteAssetRepository extends DatabaseAccessor<Drift> with $RemoteAssetRep
       .map((row) => row.toDto())
       .watchSingleOrNull();
 
-  Future<List<(String, String)>> getPlaces(String userId) {
-    final asset = Subquery(
-      _db.remoteAssetEntity.select()
-        ..where((row) => row.ownerId.equals(userId))
-        ..orderBy([(row) => OrderingTerm.desc(row.createdAt)]),
-      "asset",
-    );
+  Future<List<(String, String)>> getPlaces(String userId) async {
+    final places = await getPlaceSummaries(userId);
+    return [for (final place in places) (place.city, place.thumbnailAssetId)];
+  }
 
-    final query =
-        asset.selectOnly().join([
-            innerJoin(
-              _db.remoteExifEntity,
-              _db.remoteExifEntity.assetId.equalsExp(asset.ref(_db.remoteAssetEntity.id)),
-              useColumns: false,
-            ),
-          ])
-          ..addColumns([_db.remoteExifEntity.city, _db.remoteExifEntity.assetId])
-          ..where(
-            _db.remoteExifEntity.city.isNotNull() &
-                asset.ref(_db.remoteAssetEntity.deletedAt).isNull() &
-                asset.ref(_db.remoteAssetEntity.visibility).equals(AssetVisibility.timeline.index),
-          )
-          ..groupBy([_db.remoteExifEntity.city])
-          ..orderBy([OrderingTerm.asc(_db.remoteExifEntity.city)]);
+  Future<List<PlaceSummary>> getPlaceSummaries(String userId) async {
+    final assets = _db.remoteAssetEntity;
+    final exif = _db.remoteExifEntity;
+    final query = _db.select(assets).join([innerJoin(exif, exif.assetId.equalsExp(assets.id))])
+      ..where(
+        assets.ownerId.equals(userId) &
+            assets.deletedAt.isNull() &
+            assets.visibility.equalsValue(AssetVisibility.timeline) &
+            exif.city.isNotNull(),
+      )
+      ..orderBy([OrderingTerm.desc(assets.createdAt)]);
 
-    return query.map((row) {
-      final assetId = row.read(_db.remoteExifEntity.assetId);
-      final city = row.read(_db.remoteExifEntity.city);
-      return (city!, assetId!);
-    }).get();
+    final rows = await query.get();
+    final byCity = <String, _PlaceAccumulator>{};
+    for (final row in rows) {
+      final asset = row.readTable(assets);
+      final info = row.readTable(exif);
+      final city = info.city;
+      if (city == null || city.isEmpty) {
+        continue;
+      }
+
+      final current = byCity[city];
+      if (current == null) {
+        byCity[city] = _PlaceAccumulator(
+          city: city,
+          thumbnailAssetId: asset.id,
+          newestPhotoAt: asset.createdAt,
+          latitude: info.latitude,
+          longitude: info.longitude,
+        )..assetCount = 1;
+        continue;
+      }
+
+      current.assetCount += 1;
+      if (current.latitude == null && info.latitude != null && info.longitude != null) {
+        current.latitude = info.latitude;
+        current.longitude = info.longitude;
+      }
+    }
+
+    final places = [
+      for (final place in byCity.values)
+        PlaceSummary(
+          city: place.city,
+          thumbnailAssetId: place.thumbnailAssetId,
+          assetCount: place.assetCount,
+          newestPhotoAt: place.newestPhotoAt,
+          latitude: place.latitude,
+          longitude: place.longitude,
+        ),
+    ]..sort((a, b) => a.city.toLowerCase().compareTo(b.city.toLowerCase()));
+    return places;
   }
 
   Future<void> trash(List<String> ids) {
@@ -262,4 +291,21 @@ class RemoteAssetRepository extends DatabaseAccessor<Drift> with $RemoteAssetRep
       }
     });
   }
+}
+
+class _PlaceAccumulator {
+  _PlaceAccumulator({
+    required this.city,
+    required this.thumbnailAssetId,
+    required this.newestPhotoAt,
+    this.latitude,
+    this.longitude,
+  });
+
+  final String city;
+  final String thumbnailAssetId;
+  final DateTime newestPhotoAt;
+  int assetCount = 0;
+  double? latitude;
+  double? longitude;
 }
