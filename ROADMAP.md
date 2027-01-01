@@ -179,9 +179,11 @@ Latest follow-up: drop the picker. Use **Set as** on an opened photo, then the c
 
 **Original request:** Fusionner plusieurs visages reconnus
 
-**Status:** Implementation is in the app. Person page can merge selected faces with `POST /api/people/merge`. Merge is capped at 5 people. Naming a person whose name already exists proposes merging into that existing person. Device retest is still needed. **Existing API.**
+**Status:** Merge itself works. Person page can merge selected faces with `POST /api/people/merge`. Merge is capped at 5 people. Naming a person whose name already exists proposes merging into that existing person. Latest device test (2027-01-01): after a successful merge, the app still shows "error occured" and "0 photos". That remaining bug is requested and not done. **Existing API.**
 
 **Device test:** Earlier note: not tested yet, with a follow-up to propose a merge when a chosen name already exists. Auto-merge is now in the app. Device retest is still needed.
+
+**Latest device test (2027-01-01):** "Even tho the merge is working, I still get \"error occured\" and I see \"0 photos\"". Merge itself works. The remaining bug is the error message plus the 0 photos display. Requested, not done.
 
 **Current state**
 
@@ -190,6 +192,7 @@ Latest follow-up: drop the picker. Use **Set as** on an opened photo, then the c
 - [`PersonApiRepository.merge`](mobile/lib/data/server/person.dart) treats a 2xx as success even when the body is missing or unexpected.
 - Saving a name that already exists opens [`PersonNameMergeDialog`](mobile/lib/presentation/widgets/people/person_name_merge_dialog.widget.dart). The user can merge into the existing person, keep the names separate, or cancel.
 - Web merge UI remains `MergeFaceSelector.svelte` and `PersonMergeSuggestionModal.svelte`.
+- Latest device test: merge itself works. After merge, the app still shows "error occured" and "0 photos".
 
 **How to implement**
 
