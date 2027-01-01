@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart' hide Store;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
@@ -21,6 +24,7 @@ import 'package:immich_mobile/widgets/settings/notification_setting.dart';
 import 'package:immich_mobile/widgets/settings/passkey_settings.dart';
 import 'package:immich_mobile/widgets/settings/preference_settings/preference_setting.dart';
 import 'package:immich_ui/immich_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 enum SettingSection {
   advanced(Icons.build_outlined),
@@ -142,6 +146,24 @@ class _MobileLayout extends ConsumerWidget {
         onTap: () => context.pushRoute(const WhatsNewRoute()),
       ),
     );
+    settings.add(
+      SettingsCard(
+        icon: Icons.system_update_alt_outlined,
+        title: context.t.update_pixelunion_family,
+        subtitle: context.t.update_pixelunion_family_subtitle,
+        onTap: () => context.pushRoute(const UpdatePixelUnionFamilyRoute()),
+      ),
+    );
+    settings.add(
+      SettingsCard(
+        icon: Icons.credit_card,
+        title: context.t.billing,
+        subtitle: context.t.billing_settings_subtitle,
+        onTap: () => unawaited(
+          launchUrl(Uri.parse(kPixelUnionBillingPortalUrl), mode: LaunchMode.externalApplication),
+        ),
+      ),
+    );
     return ListView(padding: const EdgeInsets.only(top: 10.0, bottom: 60), children: [...settings]);
   }
 }
@@ -176,6 +198,22 @@ class _TabletLayout extends HookConsumerWidget {
                   title: Text(context.t.whats_new),
                   leading: const Icon(Icons.auto_awesome_outlined),
                   onTap: () => context.pushRoute(const WhatsNewRoute()),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: ListTile(
+                  title: Text(context.t.update_pixelunion_family),
+                  leading: const Icon(Icons.system_update_alt_outlined),
+                  onTap: () => context.pushRoute(const UpdatePixelUnionFamilyRoute()),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: ListTile(
+                  title: Text(context.t.billing),
+                  leading: const Icon(Icons.credit_card),
+                  onTap: () => unawaited(
+                    launchUrl(Uri.parse(kPixelUnionBillingPortalUrl), mode: LaunchMode.externalApplication),
+                  ),
                 ),
               ),
             ],

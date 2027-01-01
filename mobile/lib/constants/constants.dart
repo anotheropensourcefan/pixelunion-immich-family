@@ -46,6 +46,16 @@ const String kImmichAppStoreLink = "https://apps.apple.com/app/immich/id16139456
 const String kImmichPlayStoreLink = "https://play.google.com/store/apps/details?id=app.alextran.immich";
 const String kImmichLatestRelease = "https://github.com/immich-app/immich/releases/latest";
 
+const String kPixelUnionFamilyGitHubOwner = "anotheropensourcefan";
+const String kPixelUnionFamilyGitHubRepo = "pixelunion-immich-family";
+const String kPixelUnionFamilyLatestReleaseApi =
+    "https://api.github.com/repos/$kPixelUnionFamilyGitHubOwner/$kPixelUnionFamilyGitHubRepo/releases/latest";
+const String kPixelUnionFamilyReleasesApi =
+    "https://api.github.com/repos/$kPixelUnionFamilyGitHubOwner/$kPixelUnionFamilyGitHubRepo/releases";
+const String kPixelUnionFamilyReleasesPage =
+    "https://github.com/$kPixelUnionFamilyGitHubOwner/$kPixelUnionFamilyGitHubRepo/releases";
+const String kPixelUnionBillingPortalUrl = "https://billing.stripe.com/p/login/14kaFHfe8aTHa2s5kk";
+
 const int kPhotoTabIndex = 0;
 const int kSearchTabIndex = 1;
 const int kAlbumTabIndex = 2;
