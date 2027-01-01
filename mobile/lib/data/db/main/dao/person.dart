@@ -69,6 +69,33 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
     return rows.map((row) => row.toDto()).toList();
   }
 
+  /// Visible face for [personId] on [assetId], if any.
+  Future<FaceBox?> getFaceForPersonOnAsset({required String personId, required String assetId}) async {
+    final query = _db.select(_db.assetFaceEntity)
+      ..where(
+        (row) =>
+            row.personId.equals(personId) &
+            row.assetId.equals(assetId) &
+            row.isVisible.equals(true) &
+            row.deletedAt.isNull(),
+      )
+      ..limit(1);
+
+    final row = await query.getSingleOrNull();
+    if (row == null) {
+      return null;
+    }
+
+    return FaceBox(
+      imageWidth: row.imageWidth,
+      imageHeight: row.imageHeight,
+      x1: row.boundingBoxX1,
+      y1: row.boundingBoxY1,
+      x2: row.boundingBoxX2,
+      y2: row.boundingBoxY2,
+    );
+  }
+
   /// All known people with a known associated face and asset
   ///
   /// If [minFaces] is provided (defaults to 3), restrict to people having at least that many unique face entries

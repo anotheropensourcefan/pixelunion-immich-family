@@ -19,19 +19,32 @@ void main() {
   const alice = Person(id: 'person-alice', name: 'Alice');
   const bob = Person(id: 'person-bob', name: 'Bob');
 
-  testWidgets('lists the signed-in user and only the people from this photo', (tester) async {
+  testWidgets('lists my profile picture, album cover, and faces from this photo', (tester) async {
     await tester.pumpTestWidget(
       context,
-      const ProfilePictureTargetSheet(people: [alice, bob]),
+      const ProfilePictureTargetSheet(people: [alice, bob], canSetAlbumCover: true),
       expectSettle: false,
     );
     await tester.pump();
 
-    expect(find.text('Set profile picture'), findsOneWidget);
-    expect(find.text('Select person'), findsOneWidget);
+    expect(find.text('Set as my profile picture'), findsOneWidget);
+    expect(find.text('Set as album cover'), findsOneWidget);
     expect(find.text('Alice'), findsOneWidget);
     expect(find.text('Bob'), findsOneWidget);
     expect(find.text('Carol'), findsNothing);
+  });
+
+  testWidgets('hides album cover when that option is not available', (tester) async {
+    await tester.pumpTestWidget(
+      context,
+      const ProfilePictureTargetSheet(people: [alice]),
+      expectSettle: false,
+    );
+    await tester.pump();
+
+    expect(find.text('Set as my profile picture'), findsOneWidget);
+    expect(find.text('Set as album cover'), findsNothing);
+    expect(find.text('Alice'), findsOneWidget);
   });
 
   testWidgets('returns the signed-in user target', (tester) async {
@@ -51,10 +64,37 @@ void main() {
 
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Set profile picture'));
+    await tester.tap(find.text('Set as my profile picture'));
     await tester.pumpAndSettle();
 
     expect(selected, isA<UserProfilePictureTarget>());
+  });
+
+  testWidgets('returns the album cover target', (tester) async {
+    ProfilePictureTarget? selected;
+
+    await tester.pumpTestWidget(
+      context,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            selected = await showProfilePictureTargetSheet(
+              context,
+              people: const [alice],
+              canSetAlbumCover: true,
+            );
+          },
+          child: const Text('open'),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set as album cover'));
+    await tester.pumpAndSettle();
+
+    expect(selected, isA<AlbumCoverTarget>());
   });
 
   testWidgets('returns the chosen person from this photo', (tester) async {

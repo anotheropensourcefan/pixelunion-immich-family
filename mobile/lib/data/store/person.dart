@@ -68,6 +68,11 @@ class PersonMutations extends StoreMutations {
     return read(_peopleDb).getPeopleForAsset(assetId);
   }
 
+  /// Visible face box for [personId] on [assetId], if the local DB has one.
+  Future<FaceBox?> faceOnAsset({required String personId, required String assetId}) {
+    return read(_peopleDb).getFaceForPersonOnAsset(personId: personId, assetId: assetId);
+  }
+
   /// Update a person's name
   Future<int> updateName(String personId, String name) async {
     await read(personApiRepositoryProvider).update(personId, name: name);
@@ -109,6 +114,16 @@ class PersonMutations extends StoreMutations {
       target = await read(personApiRepositoryProvider).get(targetId);
     } catch (_) {
       target = await read(_peopleDb).get(targetId) ?? Person(id: targetId, name: '');
+    }
+
+    final localTarget = await read(_peopleDb).get(targetId);
+    if (localTarget != null && target.name.isEmpty && localTarget.name.isNotEmpty) {
+      target = localTarget.copyWith(
+        birthDate: target.birthDate ?? localTarget.birthDate,
+        updatedAt: target.updatedAt ?? localTarget.updatedAt,
+      );
+    } else if (target.id.isEmpty) {
+      target = localTarget ?? Person(id: targetId, name: target.name);
     }
 
     try {

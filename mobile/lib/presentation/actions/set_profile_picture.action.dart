@@ -9,15 +9,17 @@ import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/actions/action.dart';
 import 'package:immich_mobile/presentation/widgets/people/profile_picture_target_sheet.widget.dart';
-import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
+import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
 
 @visibleForTesting
-List<Person> identifiedPeopleInPhoto(Iterable<Person> people) => [
+List<Person> peopleFacesInPhoto(Iterable<Person> people) => [
   for (final person in people)
-    if (person.name.trim().isNotEmpty) person,
+    if (person.id.isNotEmpty) person,
 ];
 
 class SetProfilePictureAction extends ActionBuilder {
@@ -28,7 +30,7 @@ class SetProfilePictureAction extends ActionBuilder {
   @override
   ActionItem create(BuildContext context, WidgetRef ref) => ActionItem(
     icon: Icons.account_circle_outlined,
-    label: context.t.set_as_profile_picture,
+    label: context.t.set_as,
     onAction: () => _onAction(context, ref),
   );
 
@@ -45,18 +47,23 @@ class SetProfilePictureAction extends ActionBuilder {
       people = const [];
     }
 
-    final identifiedPeople = identifiedPeopleInPhoto(people);
+    final faces = peopleFacesInPhoto(people);
+    final album = ref.read(currentRemoteAlbumProvider);
+    final albumId = album?.id;
+    final user = ref.read(currentUserProvider);
+    final canSetUserProfile = asset is RemoteAsset && user != null && asset.ownerId == user.id;
+    final canSetAlbumCover = albumId != null;
 
     if (!context.mounted) {
       return;
     }
 
-    if (identifiedPeople.isEmpty) {
-      unawaited(context.pushRoute(ProfilePictureCropRoute(asset: asset)));
-      return;
-    }
-
-    final choice = await showProfilePictureTargetSheet(context, people: identifiedPeople);
+    final choice = await showProfilePictureTargetSheet(
+      context,
+      people: canSetUserProfile ? faces : const [],
+      canSetAlbumCover: canSetAlbumCover,
+      canSetUserProfile: canSetUserProfile,
+    );
     if (choice == null || !context.mounted) {
       return;
     }
@@ -64,34 +71,29 @@ class SetProfilePictureAction extends ActionBuilder {
     switch (choice) {
       case UserProfilePictureTarget():
         unawaited(context.pushRoute(ProfilePictureCropRoute(asset: asset)));
+      case AlbumCoverTarget():
+        if (albumId != null) {
+          await _setAlbumCover(context, ref, albumId: albumId, assetId: remoteId);
+        }
       case PersonFeaturedPhotoTarget(:final person):
-        await _setPersonFeaturedPhoto(context, ref, person: person, assetId: remoteId);
+        unawaited(context.pushRoute(ProfilePictureCropRoute(asset: asset, person: person)));
     }
   }
 
-  Future<void> _setPersonFeaturedPhoto(
+  Future<void> _setAlbumCover(
     BuildContext context,
     WidgetRef ref, {
-    required Person person,
+    required String albumId,
     required String assetId,
   }) async {
     try {
-      await ref.read(Store.people).updateFeatureFace(person.id, assetId);
-      unawaited(_syncAfterFeaturedPhoto(ref));
+      await ref.read(remoteAlbumServiceProvider).updateAlbum(albumId, thumbnailAssetId: assetId);
       if (!context.mounted) {
         return;
       }
-      ref.read(toastServiceProvider).success(context.t.feature_photo_updated);
+      ref.read(toastServiceProvider).success(context.t.album_cover_updated);
     } catch (error, stack) {
-      handleError(error, stack: stack, description: 'Failed to set featured photo');
+      handleError(error, stack: stack, description: 'Failed to update the album cover');
     }
-  }
-}
-
-Future<void> _syncAfterFeaturedPhoto(WidgetRef ref) async {
-  try {
-    await ref.read(syncStreamServiceProvider).sync();
-  } catch (_) {
-    // The featured photo is already saved; a later sync will refresh people.
   }
 }

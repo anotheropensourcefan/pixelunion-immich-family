@@ -130,7 +130,7 @@ Status labels used below:
 
 **Original request:** Changer les photos de profil des visages reconnus
 
-**Status:** Earlier implementation is in the app: **Select featured photo**, and photo **Set as profile picture**. Latest device test (2027-01-01) found that **Select featured photo** cannot click a photo to select one. The chosen fix is to drop that picker. The requested path is open a photo, then **Set as**. That requested flow is not done. Remaining from the earlier save path: until the app restarts, avatars show the full chosen photo thumbnail, not the later cropped face; that preview is in-memory; the server still returns 400 if the photo has no usable face. **Existing API.**
+**Status:** Implementation is in the app. **Select featured photo** is gone. On an opened photo, **Set as** offers **Set as my profile picture**, **Set as album cover** when that photo is opened from an album, then the faces of people in the photo. Picking a person opens the crop tool on that face, then OK. Device retest is still needed. Remaining: until the app restarts, avatars show the full chosen photo thumbnail, not the later cropped face; that preview is in-memory; the server still returns 400 if the photo has no usable face. **Existing API.**
 
 **Device test:** Earlier follow-up asked for a working picker, a photo-level **Set as profile picture**, and a faster update without error toasts. Those points were put in the app. Device retest of that earlier flow is still needed.
 
@@ -138,9 +138,10 @@ Status labels used below:
 
 **Current state**
 
-- Person options include **Select featured photo** ([`mobile/lib/presentation/widgets/people/person_option_sheet.widget.dart`](mobile/lib/presentation/widgets/people/person_option_sheet.widget.dart), [`mobile/lib/presentation/pages/person_featured_photo.page.dart`](mobile/lib/presentation/pages/person_featured_photo.page.dart)). The picker loads that person’s photos from the local timeline database. Latest device test: that picker cannot click a photo to select one.
-- Photo three-dots **Set as profile picture** uses the remote asset id ([`mobile/lib/presentation/actions/set_profile_picture.action.dart`](mobile/lib/presentation/actions/set_profile_picture.action.dart), [`mobile/lib/utils/person_avatar.dart`](mobile/lib/utils/person_avatar.dart)).
-- If the photo has named people, a sheet offers those people or the signed-in user’s own avatar. If it has no named person, the action still opens the user crop flow.
+- Person options no longer include **Select featured photo**. The person-page photo picker is removed.
+- Photo three-dots **Set as** opens a sheet ([`mobile/lib/presentation/actions/set_profile_picture.action.dart`](mobile/lib/presentation/actions/set_profile_picture.action.dart), [`mobile/lib/presentation/widgets/people/profile_picture_target_sheet.widget.dart`](mobile/lib/presentation/widgets/people/profile_picture_target_sheet.widget.dart)).
+- The sheet offers **Set as my profile picture**, **Set as album cover** when the photo was opened from an album, then the faces of people in that photo.
+- After a person is picked, the crop tool opens on that photo and defaults to that person’s face ([`mobile/lib/presentation/pages/profile/profile_picture_crop.page.dart`](mobile/lib/presentation/pages/profile/profile_picture_crop.page.dart), [`mobile/lib/utils/face_crop.dart`](mobile/lib/utils/face_crop.dart)). OK saves with the remote asset id ([`mobile/lib/utils/person_avatar.dart`](mobile/lib/utils/person_avatar.dart)).
 - [`PersonApiRepository.update`](mobile/lib/data/server/person.dart) sends `featureFaceAssetId`. A 2xx is treated as success even when the response body cannot be parsed. Local person rows are cache-busted after the save.
 - After a save, [`personFeaturedPreviewProvider`](mobile/lib/data/store/person.dart) keeps an in-memory asset-id preview. [`PersonCircleAvatar`](mobile/lib/presentation/widgets/people/person_circle_avatar.widget.dart) then shows that photo’s thumbnail immediately.
 - Remaining: that preview lives only in memory and uses the full chosen photo thumbnail. After restart, avatars go back to `/people/{id}/thumbnail` once the server crop exists. PixelUnion still rejects a featured photo with `Invalid assetId for feature face or asset is offline` (HTTP 400) when the photo has no usable face for that person. The client still shows that rejection as an error, which is correct.
@@ -180,20 +181,21 @@ Latest follow-up: drop the picker. Use **Set as** on an opened photo, then the c
 
 **Original request:** Fusionner plusieurs visages reconnus
 
-**Status:** Merge itself works. Person page can merge selected faces with `POST /api/people/merge`. Merge is capped at 5 people. Naming a person whose name already exists proposes merging into that existing person. Latest device test (2027-01-01): after a successful merge, the app still shows "error occured" and "0 photos". That remaining bug is requested and not done. **Existing API.**
+**Status:** Implementation is in the app. Person page can merge selected faces with `POST /api/people/merge`. Merge is capped at 5 people. Naming a person whose name already exists proposes merging into that existing person. After a successful merge, a 2xx is treated as success even when the person or merge body cannot be parsed, local faces move onto the surviving person, and the person page opens that surviving person instead of an empty timeline. Device retest is still needed. **Existing API.**
 
 **Device test:** Earlier note: not tested yet, with a follow-up to propose a merge when a chosen name already exists. Auto-merge is now in the app. Device retest is still needed.
 
-**Latest device test (2027-01-01):** "Even tho the merge is working, I still get \"error occured\" and I see \"0 photos\"". Merge itself works. The remaining bug is the error message plus the 0 photos display. Requested, not done.
+**Latest device test (2027-01-01):** "Even tho the merge is working, I still get \"error occured\" and I see \"0 photos\"". Merge itself works. The error message plus the 0 photos display is now addressed in code. Device retest is still needed.
 
 **Current state**
 
 - Person options include **Merge** ([`mobile/lib/presentation/widgets/people/person_option_sheet.widget.dart`](mobile/lib/presentation/widgets/people/person_option_sheet.widget.dart), [`mobile/lib/presentation/pages/person_merge.page.dart`](mobile/lib/presentation/pages/person_merge.page.dart)).
 - Merge is capped at 5 people. API: `POST /api/people/merge`.
-- [`PersonApiRepository.merge`](mobile/lib/data/server/person.dart) treats a 2xx as success even when the body is missing or unexpected.
+- [`PersonApiRepository.merge`](mobile/lib/data/server/person.dart) treats a 2xx as success even when the body is missing or unexpected, including a generated-client parse error after the server already merged.
+- [`PersonApiRepository.get`](mobile/lib/data/server/person.dart) reads the surviving person after merge even when sharing arrays or other generated fields are missing.
+- After merge, local faces move onto the target person, the target keeps its existing name if the refresh body is incomplete, and [`PersonPage`](mobile/lib/presentation/pages/person.page.dart) opens the surviving person so the timeline is not left on a deleted person with 0 photos.
 - Saving a name that already exists opens [`PersonNameMergeDialog`](mobile/lib/presentation/widgets/people/person_name_merge_dialog.widget.dart). The user can merge into the existing person, keep the names separate, or cancel.
 - Web merge UI remains `MergeFaceSelector.svelte` and `PersonMergeSuggestionModal.svelte`.
-- Latest device test: merge itself works. After merge, the app still shows "error occured" and "0 photos".
 
 **How to implement**
 
