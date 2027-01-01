@@ -54,7 +54,7 @@ const familyWhatsNewGroups = <FamilyWhatsNewGroup>[
         body: _subalbumsBody,
       ),
       FamilyWhatsNewItem(
-        icon: Icons.auto_fix_outlined,
+        icon: Icons.auto_fix_high,
         title: _autoAlbumsTitle,
         body: _autoAlbumsBody,
       ),
