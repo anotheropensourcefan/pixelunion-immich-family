@@ -118,7 +118,7 @@ void main() {
           QuickFilterMode.sharedWithMe,
           access,
           null,
-          accessExclude: true,
+          true,
         );
 
         expect(result.map((album) => album.id), [ownedAlbum.id]);
@@ -132,7 +132,7 @@ void main() {
           QuickFilterMode.myAlbums,
           access,
           null,
-          accessExclude: true,
+          true,
         );
 
         expect(result.map((album) => album.id), [editorAlbum.id, viewerAlbum.id]);

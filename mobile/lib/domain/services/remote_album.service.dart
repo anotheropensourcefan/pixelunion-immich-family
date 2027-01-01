@@ -100,9 +100,9 @@ class RemoteAlbumService {
     String? userId, [
     QuickFilterMode filterMode = QuickFilterMode.all,
     AlbumAccessIndex? access,
-    String? sharedWithUserId, {
+    String? sharedWithUserId,
     bool accessExclude = false,
-  }) {
+  ]) {
     final lowerQuery = query.toLowerCase();
     List<RemoteAlbum> filtered = albums;
 

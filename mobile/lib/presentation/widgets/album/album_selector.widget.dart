@@ -222,7 +222,7 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
           filter.mode,
           access,
           sharedWithUserId,
-          accessExclude: filter.accessExclude,
+          filter.accessExclude,
         );
 
     if (filter.mode == QuickFilterMode.autoAlbums) {
