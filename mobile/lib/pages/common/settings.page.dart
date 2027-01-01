@@ -9,6 +9,7 @@ import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/settings/advanced_settings.dart';
 import 'package:immich_mobile/widgets/settings/album_settings/album_favorites_naming_settings.dart';
+import 'package:immich_mobile/widgets/settings/filename_date_settings.dart';
 import 'package:immich_mobile/widgets/settings/asset_list_settings/asset_list_settings.dart';
 import 'package:immich_mobile/widgets/settings/asset_viewer_settings/asset_viewer_settings.dart';
 import 'package:immich_mobile/widgets/settings/backup_settings/backup_settings.dart';
@@ -24,6 +25,7 @@ import 'package:immich_ui/immich_ui.dart';
 enum SettingSection {
   advanced(Icons.build_outlined),
   albums(Icons.photo_album_outlined),
+  filenameDates(Icons.edit_calendar_outlined),
   assetViewer(Icons.image_outlined),
   backup(Icons.cloud_upload_outlined),
   freeUpSpace(Icons.cleaning_services_outlined),
@@ -40,6 +42,7 @@ enum SettingSection {
   String title(Translations t) => switch (this) {
     SettingSection.advanced => t.advanced,
     SettingSection.albums => t.albums,
+    SettingSection.filenameDates => t.filename_date_repair_settings_title,
     SettingSection.assetViewer => t.asset_viewer_settings_title,
     SettingSection.backup => t.backup,
     SettingSection.freeUpSpace => t.free_up_space,
@@ -55,6 +58,7 @@ enum SettingSection {
   String subtitle(Translations t) => switch (this) {
     SettingSection.advanced => t.advanced_settings_tile_subtitle,
     SettingSection.albums => t.albums_settings_subtitle,
+    SettingSection.filenameDates => t.filename_date_repair_settings_subtitle,
     SettingSection.assetViewer => t.asset_viewer_settings_subtitle,
     SettingSection.backup => t.backup_settings_subtitle,
     SettingSection.freeUpSpace => t.free_up_space_settings_subtitle,
@@ -70,6 +74,7 @@ enum SettingSection {
   Widget get widget => switch (this) {
     SettingSection.advanced => const AdvancedSettings(),
     SettingSection.albums => const AlbumFavoritesNamingSettings(),
+    SettingSection.filenameDates => const FilenameDateSettings(),
     SettingSection.assetViewer => const AssetViewerSettings(),
     SettingSection.backup => const BackupSettings(),
     SettingSection.freeUpSpace => const FreeUpSpaceSettings(),

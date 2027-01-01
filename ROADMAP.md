@@ -386,19 +386,18 @@ Do **not** plan:
 
 **Original request:** Corriger les dates à l'import : voir Immich-Metadata-Update sur Github
 
-**Status:** Implementation is in the app. The repair screen lists detected patterns first. Tapping a pattern opens the full filename → date list. Tapping a match opens that photo. A list/grid toggle is available. Photos whose calendar date already matches are skipped. Dates change only after the user accepts a pattern and applies. Device retest is still needed. **Local / Existing API.**
+**Status:** Implementation is in the app. The overview lists patterns that still need a date, hides already-correct groups by default, and opens unmatched filenames as a reviewable block. Pattern review happens on the list/grid screen. Each photo can keep its current date or take the filename date. Manual unmatched dates are saved in the description, never in the filename. Device retest is still needed. **Local / Existing API.**
 
-**Device test:** Earlier follow-up asked for pattern-first review, full filename → date lists, tap-to-photo, skip already-correct dates, and a list/grid toggle. That flow is now in the app. Device retest is still needed. Dates still change only after accept + apply.
+**Device test:** Follow-up asked for unmatched review, already-correct hiding, list/grid confirmation, current versus filename dates, and description recording for unmatched photos. That flow is now in the app. Device retest is still needed. Filenames are never renamed.
 
 **Current state**
 
 - Dates are often missing from metadata but present in the filename. Example: `20261218 photo de mamie` means 18 December 2026.
-- Library > **Filename date repair** scans filenames, groups matches by pattern, and shows counts plus accept / edit / reject ([`mobile/lib/presentation/pages/filename_date_repair.page.dart`](mobile/lib/presentation/pages/filename_date_repair.page.dart)).
-- The overview stays pattern-first. Opening a pattern shows every match as `filename → date`, including already-correct photos marked as skipped ([`mobile/lib/presentation/pages/filename_date_pattern_grid.page.dart`](mobile/lib/presentation/pages/filename_date_pattern_grid.page.dart)).
-- Each match can be opened as a photo. A toolbar button toggles list and grid.
-- Photos whose calculated calendar date already matches the existing date are skipped on apply ([`mobile/lib/domain/filename_date/filename_date_review.dart`](mobile/lib/domain/filename_date/filename_date_review.dart), [`mobile/lib/domain/filename_date/filename_date_apply.dart`](mobile/lib/domain/filename_date/filename_date_apply.dart)).
-- Apply writes only accepted pending matches with `PUT /api/assets/{id}` `dateTimeOriginal`. Conflicting accepted patterns for the same photo are left unchanged.
-- Unmatched filenames stay listed so the user can add a custom regex.
+- Library > **Fix photo dates** scans filenames, assigns each photo to the most specific pattern, and shows simple count cards ([`mobile/lib/presentation/pages/filename_date_repair.page.dart`](mobile/lib/presentation/pages/filename_date_repair.page.dart)).
+- The overview has no Accept / Edit / Reject and no Apply button. Opening a pattern shows current date and time, then the filename date when the calendar day differs ([`mobile/lib/presentation/pages/filename_date_pattern_grid.page.dart`](mobile/lib/presentation/pages/filename_date_pattern_grid.page.dart)).
+- Each photo can be opened in the viewer, kept, or written. **Accept all** writes the remaining filename dates on that pattern screen. Already-correct calendar dates are never rewritten.
+- Unmatched filenames open a Search-style list/grid. A manual date change writes `dateTimeOriginal` and records the date in the description ([`mobile/lib/domain/filename_date/filename_date_description.dart`](mobile/lib/domain/filename_date/filename_date_description.dart)).
+- Reload rescans filenames, descriptions, and local handled ids. Review decisions persist on the device.
 - The referenced desktop tool is [FlorianKrauseResearch/Immich-Metadata-Update](https://github.com/FlorianKrauseResearch/Immich-Metadata-Update). It is optional extra help, not the primary path.
 
 **How to implement**
@@ -406,9 +405,9 @@ Do **not** plan:
 1. Scan asset filenames for local photos and for already imported remote assets.
 2. Detect one or more regex/date patterns. The library may use different patterns for different photo sets.
 3. Show detected patterns and example matches. **Do not change any date until the user confirms.**
-4. Let the user accept, edit, or reject each pattern, and apply only the confirmed groups.
-5. Write accepted dates with existing `PUT /api/assets/{id}` `dateTimeOriginal`.
-6. Keep a review list of unmatched filenames so the user can add a custom regex.
+4. Let the user keep the current date or use the filename date, and accept, edit, or reject each pattern on the list/grid screen.
+5. Write confirmed dates with existing `PUT /api/assets/{id}` `dateTimeOriginal`.
+6. Keep unmatched filenames reviewable so the user can set a date, record it in the description, or add a custom pattern. Never rename the file.
 
 **Effort:** Medium to hard. No server change.
 

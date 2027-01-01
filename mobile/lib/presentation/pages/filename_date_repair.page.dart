@@ -6,13 +6,14 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
-import 'package:immich_mobile/presentation/pages/filename_date_pattern_grid.page.dart';
+import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_widgets.dart';
 import 'package:immich_mobile/providers/infrastructure/filename_date_repair.provider.dart';
-import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
+import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
 
 @RoutePage()
@@ -21,26 +22,19 @@ class FilenameDateRepairPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scan = useState<FilenameDateScanResult?>(null);
-    final loading = useState(true);
-    final applying = useState(false);
-    final readonly = ref.watch(readonlyModeProvider);
+    final repair = ref.watch(filenameDateRepairProvider);
     final service = ref.watch(filenameDateRepairServiceProvider);
+    final advanced = useState(false);
 
     Future<void> runScan() async {
       final user = ref.read(currentUserProvider);
       if (user == null) {
-        loading.value = false;
         return;
       }
-
-      loading.value = true;
       try {
-        scan.value = await service.scan(user.id);
+        await ref.read(filenameDateRepairProvider.notifier).scan(user.id);
       } catch (error, stack) {
         handleError(error, stack: stack, description: 'Failed to scan filenames for dates');
-      } finally {
-        loading.value = false;
       }
     }
 
@@ -49,46 +43,8 @@ class FilenameDateRepairPage extends HookConsumerWidget {
       return null;
     }, const []);
 
-    Future<void> persistCustomPatterns() {
-      return service.saveCustomPatterns(service.loadPatterns());
-    }
-
-    Future<void> updateGroup(int index, FilenameDatePatternGroup group) async {
-      final current = scan.value;
-      if (current == null) {
-        return;
-      }
-
-      final groups = [...current.groups];
-      groups[index] = group;
-      scan.value = FilenameDateScanResult(groups: groups, unmatched: current.unmatched);
-      await persistCustomPatterns();
-    }
-
-    Future<void> editPattern(int index) async {
-      final current = scan.value;
-      if (current == null) {
-        return;
-      }
-
-      final edited = await _editRegex(context, current.groups[index].pattern.regex);
-      if (edited == null || edited == current.groups[index].pattern.regex) {
-        return;
-      }
-
-      if (!customRegexHasRequiredGroups(edited) || tryCompileFilenameDateRegex(edited) == null) {
-        if (context.mounted) {
-          ref.read(toastServiceProvider).error(context.t.filename_date_repair_invalid_regex);
-        }
-        return;
-      }
-
-      final pattern = current.groups[index].pattern.copyWith(regex: edited, label: edited, builtin: false);
-      final patterns = service.loadPatterns().map((item) => item.id == pattern.id ? pattern : item).toList();
-      if (patterns.every((item) => item.id != pattern.id)) {
-        patterns.add(pattern);
-      }
-      await service.saveCustomPatterns(patterns);
+    Future<void> chooseDayMonth(String preference) async {
+      await service.saveDayMonthPreference(preference);
       await runScan();
     }
 
@@ -114,82 +70,87 @@ class FilenameDateRepairPage extends HookConsumerWidget {
       await runScan();
     }
 
-    Future<void> applyAccepted() async {
-      final current = scan.value;
-      if (current == null || readonly) {
-        return;
-      }
-
-      applying.value = true;
-      try {
-        final count = await service.apply(current.groups);
-        if (context.mounted) {
-          ref.read(toastServiceProvider).success(context.t.filename_date_repair_applied(count: count));
-        }
-        await runScan();
-      } catch (error, stack) {
-        handleError(error, stack: stack, description: 'Failed to apply filename dates');
-      } finally {
-        applying.value = false;
-      }
-    }
-
-    Future<void> openPatternDetails(FilenameDatePatternGroup group) {
-      return Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => FilenameDatePatternGridPage(group: group)));
-    }
-
-    final result = scan.value;
-    final acceptedCount =
-        result?.groups
-            .where((group) => group.decision == FilenameDatePatternDecision.accepted)
-            .fold<int>(0, (sum, group) => sum + group.pendingCandidates.length) ??
-        0;
+    final result = repair.scan;
+    final groups = result == null
+        ? const <FilenameDatePatternGroup>[]
+        : visibleFilenameDateGroups(result, datesToFixOnly: repair.datesToFixOnly);
+    final unmatched = result == null
+        ? const <FilenameDateUnmatchedItem>[]
+        : visibleFilenameDateUnmatched(result.unmatched, datesToFixOnly: repair.datesToFixOnly);
 
     return Scaffold(
-      appBar: AppBar(title: Text(context.t.filename_date_repair_title)),
-      body: loading.value
+      appBar: AppBar(
+        title: Text(context.t.filename_date_repair_short_title),
+        actions: [
+          IconButton(
+            tooltip: context.t.filename_date_repair_reload,
+            onPressed: repair.loading ? null : () => unawaited(runScan()),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: repair.loading && result == null
           ? const Center(child: CircularProgressIndicator())
           : result == null
           ? Center(child: Text(context.t.filename_date_repair_empty))
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.only(bottom: 24),
               children: [
-                Text(context.t.filename_date_repair_intro, style: context.textTheme.bodyMedium),
-                const SizedBox(height: 16),
-                if (result.groups.isEmpty) Text(context.t.filename_date_repair_no_patterns),
-                for (var i = 0; i < result.groups.length; i++)
-                  _PatternCard(
-                    group: result.groups[i],
-                    onOpenDetails: () => unawaited(openPatternDetails(result.groups[i])),
-                    onAccept: () => unawaited(
-                      updateGroup(i, result.groups[i].copyWith(decision: FilenameDatePatternDecision.accepted)),
-                    ),
-                    onReject: () => unawaited(
-                      updateGroup(i, result.groups[i].copyWith(decision: FilenameDatePatternDecision.rejected)),
-                    ),
-                    onEdit: () => unawaited(editPattern(i)),
-                  ),
-                const SizedBox(height: 16),
-                Text(context.t.filename_date_repair_unmatched, style: context.textTheme.titleSmall),
-                const SizedBox(height: 8),
-                if (result.unmatched.isEmpty) Text(context.t.filename_date_repair_unmatched_none),
-                for (final asset in result.unmatched) Text(asset.name, style: context.textTheme.bodySmall),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () => unawaited(addCustomPattern()),
-                  icon: const Icon(Icons.add),
-                  label: Text(context.t.filename_date_repair_add_regex),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Text(context.t.filename_date_repair_intro, style: context.textTheme.bodyMedium),
                 ),
-                const SizedBox(height: 24),
-                if (!readonly)
-                  FilledButton(
-                    onPressed: acceptedCount == 0 || applying.value ? null : () => unawaited(applyAccepted()),
-                    child: applying.value
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(context.t.filename_date_repair_apply(count: acceptedCount)),
+                FilenameDateFilterBar(
+                  datesToFixOnly: repair.datesToFixOnly,
+                  onChanged: ref.read(filenameDateRepairProvider.notifier).setDatesToFixOnly,
+                ),
+                if (result.ambiguousDayMonth.isNotEmpty)
+                  _DayMonthChooser(
+                    sample: result.ambiguousDayMonth.first,
+                    onChoose: (preference) => unawaited(chooseDayMonth(preference)),
                   ),
+                if (groups.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Text(context.t.filename_date_repair_no_patterns),
+                  ),
+                for (final group in groups)
+                  _PatternCard(
+                    group: group,
+                    onTap: () => context.pushRoute(FilenameDatePatternRoute(patternId: group.pattern.id)),
+                  ),
+                _UnmatchedCard(
+                  count: unmatched.length,
+                  total: result.unmatched.length,
+                  onTap: () => context.pushRoute(const FilenameDateUnmatchedRoute()),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: TextButton(
+                    onPressed: () => advanced.value = !advanced.value,
+                    child: Text(context.t.advanced),
+                  ),
+                ),
+                if (advanced.value) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: OutlinedButton.icon(
+                      onPressed: () => unawaited(addCustomPattern()),
+                      icon: const Icon(Icons.add),
+                      label: Text(context.t.filename_date_repair_add_regex),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: OutlinedButton.icon(
+                      onPressed: result.unmatched.isEmpty
+                          ? null
+                          : () => context.pushRoute(const FilenameDateUnmatchedRoute()),
+                      icon: const Icon(Icons.edit_calendar_outlined),
+                      label: Text(context.t.filename_date_repair_build_pattern),
+                    ),
+                  ),
+                ],
               ],
             ),
     );
@@ -197,65 +158,105 @@ class FilenameDateRepairPage extends HookConsumerWidget {
 }
 
 class _PatternCard extends StatelessWidget {
-  const _PatternCard({
-    required this.group,
-    required this.onOpenDetails,
-    required this.onAccept,
-    required this.onReject,
-    required this.onEdit,
-  });
+  const _PatternCard({required this.group, required this.onTap});
 
   final FilenameDatePatternGroup group;
-  final VoidCallback onOpenDetails;
-  final VoidCallback onAccept;
-  final VoidCallback onReject;
-  final VoidCallback onEdit;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final pendingCount = group.pendingCandidates.length;
-    final skippedCount = group.candidates.length - pendingCount;
-    final decisionLabel = switch (group.decision) {
-      FilenameDatePatternDecision.accepted => context.t.filename_date_repair_accepted,
-      FilenameDatePatternDecision.rejected => context.t.filename_date_repair_rejected,
-      FilenameDatePatternDecision.pending => context.t.filename_date_repair_pending,
-    };
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: ListTile(
+        title: Text(group.pattern.label),
+        subtitle: Text(
+          context.t.filename_date_repair_pattern_count(
+            correct: group.alreadyCorrectCount,
+            total: group.matchingCount,
+            review: group.toReviewCount,
+          ),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
+class _UnmatchedCard extends StatelessWidget {
+  const _UnmatchedCard({required this.count, required this.total, required this.onTap});
+
+  final int count;
+  final int total;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: ListTile(
+        title: Text(context.t.filename_date_repair_unmatched),
+        subtitle: Text(
+          total == 0
+              ? context.t.filename_date_repair_unmatched_none
+              : context.t.filename_date_repair_unmatched_count(count: count),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
+class _DayMonthChooser extends StatelessWidget {
+  const _DayMonthChooser({required this.sample, required this.onChoose});
+
+  final FilenameDateAsset sample;
+  final ValueChanged<String> onChoose;
+
+  @override
+  Widget build(BuildContext context) {
+    final dayFirst = matchFilenameDate(sample.name, builtinFilenameDatePatterns.firstWhere((p) => p.id == 'day-first'));
+    final monthFirst = matchFilenameDate(
+      sample.name,
+      builtinFilenameDatePatterns.firstWhere((p) => p.id == 'month-first'),
+    );
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpenDetails,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(group.pattern.label, style: context.textTheme.titleSmall),
-              const SizedBox(height: 4),
-              Text(group.pattern.regex, style: context.textTheme.bodySmall),
-              const SizedBox(height: 8),
-              Text(context.t.filename_date_repair_match_count(count: group.candidates.length)),
-              Text(context.t.filename_date_repair_pending_count(count: pendingCount)),
-              if (skippedCount > 0) Text(context.t.filename_date_repair_skipped_count(count: skippedCount)),
-              Text(decisionLabel),
-              const SizedBox(height: 4),
-              Text(context.t.filename_date_repair_open_grid, style: context.textTheme.bodySmall),
-              if (pendingCount == 0) ...[
-                const SizedBox(height: 8),
-                Text(context.t.filename_date_repair_no_pending, style: context.textTheme.bodySmall),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(context.t.filename_date_repair_day_month_title, style: context.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Text(sample.name, style: context.textTheme.bodySmall),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                if (dayFirst != null)
+                  FilledButton(
+                    onPressed: () => onChoose('day-first'),
+                    child: Text(
+                      context.t.filename_date_repair_day_month_day_first(
+                        date: formatFilenameDateDisplay(context, dayFirst.dateOnly),
+                      ),
+                    ),
+                  ),
+                if (monthFirst != null)
+                  OutlinedButton(
+                    onPressed: () => onChoose('month-first'),
+                    child: Text(
+                      context.t.filename_date_repair_day_month_month_first(
+                        date: formatFilenameDateDisplay(context, monthFirst.dateOnly),
+                      ),
+                    ),
+                  ),
               ],
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  TextButton(onPressed: onAccept, child: Text(context.t.accept)),
-                  TextButton(onPressed: onEdit, child: Text(context.t.edit)),
-                  TextButton(onPressed: onReject, child: Text(context.t.filename_date_repair_reject)),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -23,6 +23,8 @@ enum StoreKey<T> {
   filenameDateCustomPatterns<String>._(2000),
   puSavedServers<String>._(2001),
   autoAlbums<String>._(2002),
+  filenameDateReviewDecisions<String>._(2003),
+  filenameDateDescriptionPattern<String>._(2004),
 
   // Legacy keys that have been migrated to the new metadata store
   legacyBackupRequireCharging<bool>._(7),

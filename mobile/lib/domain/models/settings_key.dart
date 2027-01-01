@@ -88,7 +88,10 @@ enum SettingsKey<T> {
   slideshowDirection<SlideshowDirection>(codec: EnumCodec(SlideshowDirection.values)),
 
   // Feature message
-  featureMessageSeenRelease<SemVer>(codec: SemVerCodec());
+  featureMessageSeenRelease<SemVer>(codec: SemVerCodec()),
+
+  // Filename dates
+  filenameDateDescriptionPattern<String>();
 
   final ValueCodec<T>? _codecOverride;
 

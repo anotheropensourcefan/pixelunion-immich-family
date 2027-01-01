@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_apply.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_description.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_review.dart';
@@ -40,7 +41,7 @@ void main() {
 
     final result = scanFilenameDates(assets, builtinFilenameDatePatterns);
     expect(result.groups.map((group) => group.pattern.id), containsAll(['compact-ymd', 'camera-ymdhms']));
-    expect(result.unmatched.map((asset) => asset.name), ['holiday.jpg']);
+    expect(result.unmatched.map((item) => item.asset.name), ['holiday.jpg']);
   });
 
   test('rejects impossible dates', () {
@@ -227,5 +228,102 @@ void main() {
     expect(grouped['2026-12-18T09:30:00+01:00'], ['a', 'b']);
     expect(grouped['2026-12-19T10:00:00+01:00'], ['c']);
     expect(grouped.length, 2);
+  });
+
+  test('treats same calendar day as already correct even when the clock time differs', () {
+    final result = scanFilenameDates([
+      FilenameDateAsset(
+        id: '1',
+        name: '20261218 photo de mamie.jpg',
+        createdAt: DateTime(2026, 12, 18, 21, 45),
+        isRemote: true,
+      ),
+    ], [compact]);
+    expect(result.groups.single.pendingCandidates, isEmpty);
+    expect(filenameDateCurrentDiffers(result.groups.single.candidates.single), isFalse);
+  });
+
+  test('assigns a camera filename to the most specific pattern only', () {
+    final result = scanFilenameDates([
+      FilenameDateAsset(id: '1', name: 'IMG_20240102_153045.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true),
+    ], builtinFilenameDatePatterns);
+    expect(result.groups.map((group) => group.pattern.id), ['camera-ymdhms']);
+  });
+
+  test('hides already-correct patterns and photos when dates to fix is the default filter', () {
+    final result = scanFilenameDates([
+      FilenameDateAsset(
+        id: 'keep',
+        name: '20261218 already.jpg',
+        createdAt: DateTime(2026, 12, 18, 9, 30),
+        isRemote: true,
+      ),
+      FilenameDateAsset(id: 'fix', name: '20261219 change.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true),
+    ], [compact]);
+    expect(visibleFilenameDateGroups(result, datesToFixOnly: true), hasLength(1));
+    expect(visibleFilenameDateCandidates(result.groups.single, datesToFixOnly: true).map((c) => c.asset.id), ['fix']);
+    expect(visibleFilenameDateCandidates(result.groups.single, datesToFixOnly: false), hasLength(2));
+  });
+
+  test('kept current photos are not pending after reload decisions are applied', () {
+    final decisions = FilenameDateReviewDecisions(keptCurrentKeys: {'remote:fix'});
+    final result = scanFilenameDates(
+      [FilenameDateAsset(id: 'fix', name: '20261218 change.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true)],
+      [compact],
+      decisions: decisions,
+    );
+    expect(result.groups.single.candidates.single.keptCurrent, isTrue);
+    expect(result.groups.single.pendingCandidates, isEmpty);
+    expect(filenameDateMatchLines(result.groups.single).single.skipped, isTrue);
+  });
+
+  test('reads and writes the default unmatched description pattern', () {
+    final written = formatFilenameDateDescription(
+      defaultFilenameDateDescriptionPattern,
+      DateTime(2026, 12, 18),
+      'photo de mamie.jpg',
+    );
+    expect(written, '261218 photo de mamie.jpg');
+    expect(parseFilenameDateDescription(defaultFilenameDateDescriptionPattern, written), DateTime(2026, 12, 18));
+    expect(
+      prependFilenameDateDescription(written, 'Existing caption'),
+      '261218 photo de mamie.jpg\nExisting caption',
+    );
+  });
+
+  test('marks unmatched photos already correct when the description date matches', () {
+    final result = scanFilenameDates(
+      [
+        FilenameDateAsset(
+          id: '1',
+          name: 'holiday.jpg',
+          createdAt: DateTime(2026, 12, 18, 9),
+          description: '261218 holiday.jpg',
+          isRemote: true,
+        ),
+      ],
+      builtinFilenameDatePatterns,
+      descriptionPattern: defaultFilenameDateDescriptionPattern,
+    );
+    expect(result.unmatched.single.alreadyCorrect, isTrue);
+    expect(visibleFilenameDateUnmatched(result.unmatched, datesToFixOnly: true), isEmpty);
+  });
+
+  test('holds ambiguous day-month names until a library choice is saved', () {
+    final assets = [
+      FilenameDateAsset(id: '1', name: '05-06-2026 mamie.jpg', createdAt: DateTime(2020, 1, 1, 8), isRemote: true),
+    ];
+    final pending = scanFilenameDates(assets, builtinFilenameDatePatterns);
+    expect(pending.ambiguousDayMonth, hasLength(1));
+    expect(pending.groups, isEmpty);
+
+    final chosen = scanFilenameDates(
+      assets,
+      builtinFilenameDatePatterns,
+      decisions: const FilenameDateReviewDecisions(dayMonthPreference: 'day-first'),
+    );
+    expect(chosen.groups.single.pattern.id, 'day-first');
+    expect(chosen.groups.single.candidates.single.match.day, 5);
+    expect(chosen.groups.single.candidates.single.match.month, 6);
   });
 }

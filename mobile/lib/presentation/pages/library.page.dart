@@ -438,8 +438,8 @@ class _QuickAccessButtonList extends ConsumerWidget {
         onTap: () => context.pushRoute(FolderRoute()),
       ),
       _QuickAccessItem(
-        leading: const Icon(Icons.event_outlined, size: 26),
-        title: context.t.filename_date_repair_title,
+        leading: const Icon(Icons.edit_calendar_outlined, size: 26),
+        title: context.t.filename_date_repair_short_title,
         onTap: () => context.pushRoute(const FilenameDateRepairRoute()),
       ),
       _QuickAccessItem(

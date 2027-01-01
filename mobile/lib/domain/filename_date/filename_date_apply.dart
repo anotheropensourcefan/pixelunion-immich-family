@@ -9,11 +9,20 @@ String formatImmichDateTime(DateTime dateTime) {
 }
 
 List<FilenameDateApplyItem> collectAcceptedFilenameDateUpdates(List<FilenameDatePatternGroup> groups) {
-  final accepted = groups.where((group) => group.decision == FilenameDatePatternDecision.accepted);
+  return collectPendingFilenameDateUpdates(
+    groups.where((group) => group.decision == FilenameDatePatternDecision.accepted).toList(),
+  );
+}
+
+List<FilenameDateApplyItem> collectPendingFilenameDateUpdates(List<FilenameDatePatternGroup> groups) {
   final chosen = <String, FilenameDateCandidate>{};
   final conflicted = <String>{};
 
-  for (final group in accepted) {
+  for (final group in groups) {
+    if (group.decision == FilenameDatePatternDecision.rejected) {
+      continue;
+    }
+
     for (final candidate in group.pendingCandidates) {
       if (conflicted.contains(candidate.asset.id)) {
         continue;
@@ -41,6 +50,21 @@ List<FilenameDateApplyItem> collectAcceptedFilenameDateUpdates(List<FilenameDate
         ),
       )
       .toList(growable: false);
+}
+
+List<FilenameDateApplyItem> collectCandidateFilenameDateUpdates(
+  Iterable<FilenameDateCandidate> candidates, {
+  DateTime? override,
+}) {
+  return [
+    for (final candidate in candidates)
+      if (candidate.needsReview || override != null)
+        FilenameDateApplyItem(
+          assetId: candidate.asset.id,
+          isRemote: candidate.asset.isRemote,
+          dateTime: formatImmichDateTime(override ?? candidate.proposedAt),
+        ),
+  ];
 }
 
 Map<String, List<String>> groupRemoteFilenameDateUpdates(List<FilenameDateApplyItem> items) {

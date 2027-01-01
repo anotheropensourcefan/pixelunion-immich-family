@@ -35,6 +35,31 @@ const builtinFilenameDatePatterns = <FilenameDatePattern>[
   ),
 ];
 
+const filenameDatePatternSpecificity = <String, int>{
+  'camera-ymdhms': 0,
+  'whatsapp-ymd': 1,
+  'iso-ymd': 2,
+  'compact-ymd': 3,
+  'day-first': 4,
+  'month-first': 5,
+};
+
+int filenameDatePatternRank(FilenameDatePattern pattern) {
+  return filenameDatePatternSpecificity[pattern.id] ?? 6;
+}
+
+List<FilenameDatePattern> sortFilenameDatePatterns(List<FilenameDatePattern> patterns) {
+  final sorted = [...patterns];
+  sorted.sort((a, b) {
+    final rank = filenameDatePatternRank(a).compareTo(filenameDatePatternRank(b));
+    if (rank != 0) {
+      return rank;
+    }
+    return a.label.toLowerCase().compareTo(b.label.toLowerCase());
+  });
+  return sorted;
+}
+
 bool isValidCalendarDate(int year, int month, int day) {
   if (year < 1800 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
     return false;
@@ -90,6 +115,15 @@ FilenameDateMatch? matchFilenameDate(String filename, FilenameDatePattern patter
   );
 }
 
+({int start, int end})? filenameDateMatchSpan(String filename, FilenameDatePattern pattern) {
+  final compiled = tryCompileFilenameDateRegex(pattern.regex);
+  final match = compiled?.firstMatch(filename);
+  if (match == null) {
+    return null;
+  }
+  return (start: match.start, end: match.end);
+}
+
 List<FilenameDateMatch> matchAllFilenameDates(String filename, List<FilenameDatePattern> patterns) {
   final matches = <FilenameDateMatch>[];
   for (final pattern in patterns) {
@@ -99,6 +133,16 @@ List<FilenameDateMatch> matchAllFilenameDates(String filename, List<FilenameDate
     }
   }
   return matches;
+}
+
+FilenameDateMatch? matchMostSpecificFilenameDate(String filename, List<FilenameDatePattern> patterns) {
+  for (final pattern in sortFilenameDatePatterns(patterns)) {
+    final match = matchFilenameDate(filename, pattern);
+    if (match != null) {
+      return match;
+    }
+  }
+  return null;
 }
 
 String? _namedGroup(Match match, String name) {
@@ -124,4 +168,49 @@ DateTime proposeFilenameDateTime(FilenameDateMatch match, DateTime? current) {
 
   final localCurrent = current.toLocal();
   return DateTime(match.year, match.month, match.day, localCurrent.hour, localCurrent.minute, localCurrent.second);
+}
+
+String buildFilenameDateRegexFromMarks({
+  required String filename,
+  required int yearStart,
+  required int yearEnd,
+  required int monthStart,
+  required int monthEnd,
+  required int dayStart,
+  required int dayEnd,
+  int? hourStart,
+  int? hourEnd,
+  int? minuteStart,
+  int? minuteEnd,
+  int? secondStart,
+  int? secondEnd,
+}) {
+  final marks = <({int start, int end, String group, String pattern})>[
+    (start: yearStart, end: yearEnd, group: 'year', pattern: yearEnd - yearStart == 2 ? r'\d{2}' : r'\d{4}'),
+    (start: monthStart, end: monthEnd, group: 'month', pattern: r'\d{1,2}'),
+    (start: dayStart, end: dayEnd, group: 'day', pattern: r'\d{1,2}'),
+  ];
+  if (hourStart != null && hourEnd != null) {
+    marks.add((start: hourStart, end: hourEnd, group: 'hour', pattern: r'\d{2}'));
+  }
+  if (minuteStart != null && minuteEnd != null) {
+    marks.add((start: minuteStart, end: minuteEnd, group: 'minute', pattern: r'\d{2}'));
+  }
+  if (secondStart != null && secondEnd != null) {
+    marks.add((start: secondStart, end: secondEnd, group: 'second', pattern: r'\d{2}'));
+  }
+  marks.sort((a, b) => a.start.compareTo(b.start));
+
+  final buffer = StringBuffer();
+  var cursor = 0;
+  for (final mark in marks) {
+    if (mark.start < cursor || mark.end > filename.length || mark.start >= mark.end) {
+      throw ArgumentError('Date marks must be non-overlapping ranges inside the filename');
+    }
+    buffer.write(RegExp.escape(filename.substring(cursor, mark.start)));
+    buffer.write('(?<${mark.group}>${mark.pattern})');
+    cursor = mark.end;
+  }
+  buffer.write(RegExp.escape(filename.substring(cursor)));
+  return buffer.toString();
 }
