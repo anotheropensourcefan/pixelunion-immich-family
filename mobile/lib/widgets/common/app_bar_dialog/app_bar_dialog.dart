@@ -160,15 +160,6 @@ class ImmichAppBarDialog extends HookConsumerWidget {
       );
     }
 
-    Widget buildBillingButton() {
-      return buildActionButton(Icons.credit_card, "Billing", () async {
-        final url = Uri.parse('https://billing.stripe.com/p/login/14kaFHfe8aTHa2s5kk');
-        if (await canLaunchUrl(url)) {
-          await launchUrl(url, mode: LaunchMode.externalApplication);
-        }
-      });
-    }
-
     Future<void> switchToServer(PuSavedServer server) async {
       if (switchingHost.value != null || isLoggingOut.value) {
         return;
@@ -333,7 +324,6 @@ class ImmichAppBarDialog extends HookConsumerWidget {
                 buildAppLogButton(),
                 buildFreeUpSpaceButton(),
                 buildSettingButton(),
-                buildBillingButton(),
                 AppBarSwitchServers(
                   servers: otherServers.value,
                   switchingHost: switchingHost.value,

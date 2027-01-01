@@ -50,3 +50,5 @@ jobs:
           test/services/pu_saved_servers.service_test.dart
           test/widgets/pu/pu_login_form_test.dart
           test/widgets/pu/pu_switch_servers_test.dart
+          test/infrastructure/repositories/pixelunion_family_release_repository_test.dart
+          test/presentation/pages/update_pixelunion_family_page_test.dart

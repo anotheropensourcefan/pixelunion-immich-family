@@ -49,6 +49,7 @@ import 'package:immich_mobile/presentation/pages/download_info.page.dart';
 import 'package:immich_mobile/presentation/pages/edit/edit.page.dart';
 import 'package:immich_mobile/presentation/pages/favorite.page.dart';
 import 'package:immich_mobile/presentation/pages/feature_message/whats_new.page.dart';
+import 'package:immich_mobile/presentation/pages/update_pixelunion_family.page.dart';
 import 'package:immich_mobile/presentation/pages/filename_date_pattern_grid.page.dart';
 import 'package:immich_mobile/presentation/pages/filename_date_repair.page.dart';
 import 'package:immich_mobile/presentation/pages/filename_date_unmatched.page.dart';
@@ -139,6 +140,7 @@ class AppRouter extends RootStackRouter {
     AutoRoute(page: SettingsRoute.page, guards: [_duplicateGuard]),
     AutoRoute(page: SettingsSubRoute.page, guards: [_duplicateGuard]),
     AutoRoute(page: WhatsNewRoute.page, guards: [_duplicateGuard]),
+    AutoRoute(page: UpdatePixelUnionFamilyRoute.page, guards: [_duplicateGuard]),
     AutoRoute(page: AppLogRoute.page, guards: [_duplicateGuard]),
     AutoRoute(page: AppLogDetailRoute.page, guards: [_duplicateGuard]),
     AutoRoute(page: FolderRoute.page, guards: [_authGuard]),
