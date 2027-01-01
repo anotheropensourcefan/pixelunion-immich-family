@@ -188,11 +188,11 @@ class _SharedFilterTimelineState extends ConsumerState<SharedFilterTimeline> {
 
     return ProviderScope(
       overrides: [
-        timelineServiceProvider.overrideWith((ref) {
+        timelineServiceProvider.overrideWith((providerRef) {
           final timelineService = _filteredAssets == null
               ? widget.createDefaultTimeline(ref)
-              : ref.watch(timelineFactoryProvider).fromAssetsWithBuckets(_filteredAssets!, widget.origin);
-          ref.onDispose(timelineService.dispose);
+              : providerRef.watch(timelineFactoryProvider).fromAssetsWithBuckets(_filteredAssets!, widget.origin);
+          providerRef.onDispose(timelineService.dispose);
           return timelineService;
         }),
       ],

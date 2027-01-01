@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/search/local_search_filter.dart';
@@ -32,12 +33,12 @@ class LocalSearchFilterRepository {
   }
 
   Future<Map<String, LocalFilterAsset>> _loadMetadata(List<String> ids) async {
-    final assets = await (_db.remoteAssetEntity.select()..where((row) => row.id.isIn(ids))).get();
-    final exifs = await (_db.remoteExifEntity.select()..where((row) => row.assetId.isIn(ids))).get();
-    final faces = await (_db.assetFaceEntity.select()
+    final assets = await (_db.select(_db.remoteAssetEntity)..where((row) => row.id.isIn(ids))).get();
+    final exifs = await (_db.select(_db.remoteExifEntity)..where((row) => row.assetId.isIn(ids))).get();
+    final faces = await (_db.select(_db.assetFaceEntity)
           ..where((row) => row.assetId.isIn(ids) & row.isVisible.equals(true) & row.deletedAt.isNull()))
         .get();
-    final albumRows = await (_db.remoteAlbumAssetEntity.select()..where((row) => row.assetId.isIn(ids))).get();
+    final albumRows = await (_db.select(_db.remoteAlbumAssetEntity)..where((row) => row.assetId.isIn(ids))).get();
 
     final exifById = {for (final exif in exifs) exif.assetId: exif};
     final peopleById = <String, Set<String>>{};
