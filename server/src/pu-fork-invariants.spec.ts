@@ -183,14 +183,19 @@ describe('PixelUnion fork invariants', () => {
       expect(manifest).toMatch(/<application\s+android:label="PixelUnion"/);
     });
 
-    it.each([
-      'android.permission.ACCESS_FINE_LOCATION',
-      'android.permission.ACCESS_COARSE_LOCATION',
-      'android.permission.ACCESS_BACKGROUND_LOCATION',
-      'android.permission.FOREGROUND_SERVICE_LOCATION',
-    ])('does not request %s', (permission) => {
-      expect(activePermissions).not.toContain(permission);
-    });
+    it.each(['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION'])(
+      'allows %s for Places closest sort',
+      (permission) => {
+        expect(activePermissions).toContain(permission);
+      },
+    );
+
+    it.each(['android.permission.ACCESS_BACKGROUND_LOCATION', 'android.permission.FOREGROUND_SERVICE_LOCATION'])(
+      'does not request %s',
+      (permission) => {
+        expect(activePermissions).not.toContain(permission);
+      },
+    );
   });
 
   // Sentry loads first and sets up OpenTelemetry. With two copies of the API package, Immich
