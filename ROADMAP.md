@@ -10,6 +10,8 @@ Immich  →  PixelUnion (`pixelunion` remote)  →  this fork (`origin`)
 
 Keep family changes small so PixelUnion merges stay manageable. Prefer new files and small hooks over rewriting Immich screens.
 
+**Latest device test:** 2027-01-01. Those observations are requested changes. They are not implemented in this documentation step.
+
 ## Android identity
 
 - Launcher name: **PixelUnion Family**
@@ -43,28 +45,25 @@ Status labels used below:
 3. Keep the PixelUnion merge surface small: branding, login, and family features only.
 4. File bytes can be read on the phone: local originals, or `GET /api/assets/{id}/original` for remote-only assets. PixelUnion’s disk is never mounted.
 5. Do not implement DigiKam cross-compatibility, genealogy, or calendar until the rest of this list is done.
+6. Make the UX simple and coherent. Similar features share one control.
 
 ## Priority order (easiest first)
 
 1. Show album membership and album access on a photo; show access and roles on albums.
-2. Filter the album list by access.
-3. Select all photos in the current view.
-4. Face profile photo and merge on Android (already available on the web).
-5. Combined search filters: albums + favorites + people.
-6. Person exclude / only-this-person / photos with no person. Done.
-7. Show and set owner / editor / viewer on mobile.
-8. Favorites-only sharing with companion albums. Naming is a one-time setting.
-9. In-app filename date repair, with pattern confirmation before any write.
-10. Metadata editor for fields the existing Immich APIs can save.
-11. In-app create album from a selected local folder.
-12. Later / low priority: DigiKam cross-compatibility, genealogy, calendar.
-13. Sort by on On this device.
-14. Switch between PixelUnion servers.
-15. Group by Year.
-16. Source folder and target album.
-17. Subalbums via `{parent} > {album}` names.
-18. Later / not necessary: link recognized people to a server name, a phone contact, a Geneanet id, and a PixelUnion user.
-19. Automatic albums from a saved Search: combine any Search filters, then next to **Select all** use **Add to automatic album** / **Auto album** (wand icon). Later matching photos join that album. List auto albums on the Albums tab, change their filters, and optionally keep photos added by hand. A person-filter album can then be shared with that person.
+2. Select all photos in the current view.
+3. Face profile photo through **Set as**, and merge on Android. Drop **Select featured photo**.
+4. One shared filter system on Search, album views, people views, places views, favorites view, and the album list.
+5. Show and set owner / editor / viewer on mobile.
+6. Favorites-only sharing with companion albums. Changing the naming convention asks whether to rename current albums.
+7. In-app filename date repair, with the same photo grid as the rest of the app, and pattern buttons for YY, YYYY, DD, MM, HH, and the second MM.
+8. Metadata editor for fields the existing Immich APIs can save.
+9. Albums as the organization unit: local-folder import or sync, filter rules, and adding photos by hand. Album options live in a hidden description block.
+10. Later / low priority: DigiKam cross-compatibility, genealogy, calendar.
+11. Sort by on On this device, Library > People, and Library > Places.
+12. Switch between PixelUnion servers, and add or remove accessible servers by hand.
+13. Group by Year.
+14. Subalbums via `{parent} > {album}` names. If no album exists whose name is the parent, create that parent album automatically.
+15. Later / not necessary: link recognized people to a server name, a phone contact, a Geneanet id, and a PixelUnion user.
 
 ---
 
@@ -130,24 +129,38 @@ Status labels used below:
 
 **Original request:** Changer les photos de profil des visages reconnus
 
-**Status:** Implementation is in the app. **Select featured photo** loads that person’s photos from the local database. On a photo with named people, **Set as profile picture** can set a person’s featured photo or the signed-in user’s avatar. Earlier false errors after a 2xx save, stale avatars, and local-only asset ids are addressed in code. Device retest is still needed. Remaining: until the app restarts, avatars show the full chosen photo thumbnail, not the later cropped face; that preview is in-memory; the server still returns 400 if the photo has no usable face. **Existing API.**
+**Status:** Earlier implementation is in the app: **Select featured photo**, and photo **Set as profile picture**. Latest device test (2027-01-01) found that **Select featured photo** cannot click a photo to select one. The chosen fix is to drop that picker. The requested path is open a photo, then **Set as**. That requested flow is not done. Remaining from the earlier save path: until the app restarts, avatars show the full chosen photo thumbnail, not the later cropped face; that preview is in-memory; the server still returns 400 if the photo has no usable face. **Existing API.**
 
-**Device test:** Earlier follow-up asked for a working picker, a photo-level **Set as profile picture**, and a faster update without error toasts. Those points are now in the app. Device retest is still needed.
+**Device test:** Earlier follow-up asked for a working picker, a photo-level **Set as profile picture**, and a faster update without error toasts. Those points were put in the app. Device retest of that earlier flow is still needed.
+
+**Latest device test (2027-01-01):** When doing **Select featured photo** from a person's view, there is a bug: a photo cannot be clicked to select one. The picker may be fixed, but the chosen path is to drop that feature. The only way is to go on a photo, then **Set as**, then select the person, then select the area of the photo with the resize tool, which should default to the person's face, then click OK. Call the action **Set as**. Choices: **Set as my profile picture**, then **Set as album cover** if that option is needed, then the faces of other people in the photo that can be clicked.
 
 **Current state**
 
-- Person options include **Select featured photo** ([`mobile/lib/presentation/widgets/people/person_option_sheet.widget.dart`](mobile/lib/presentation/widgets/people/person_option_sheet.widget.dart), [`mobile/lib/presentation/pages/person_featured_photo.page.dart`](mobile/lib/presentation/pages/person_featured_photo.page.dart)). The picker loads that person’s photos from the local timeline database.
+- Person options include **Select featured photo** ([`mobile/lib/presentation/widgets/people/person_option_sheet.widget.dart`](mobile/lib/presentation/widgets/people/person_option_sheet.widget.dart), [`mobile/lib/presentation/pages/person_featured_photo.page.dart`](mobile/lib/presentation/pages/person_featured_photo.page.dart)). The picker loads that person’s photos from the local timeline database. Latest device test: that picker cannot click a photo to select one.
 - Photo three-dots **Set as profile picture** uses the remote asset id ([`mobile/lib/presentation/actions/set_profile_picture.action.dart`](mobile/lib/presentation/actions/set_profile_picture.action.dart), [`mobile/lib/utils/person_avatar.dart`](mobile/lib/utils/person_avatar.dart)).
 - If the photo has named people, a sheet offers those people or the signed-in user’s own avatar. If it has no named person, the action still opens the user crop flow.
 - [`PersonApiRepository.update`](mobile/lib/data/server/person.dart) sends `featureFaceAssetId`. A 2xx is treated as success even when the response body cannot be parsed. Local person rows are cache-busted after the save.
 - After a save, [`personFeaturedPreviewProvider`](mobile/lib/data/store/person.dart) keeps an in-memory asset-id preview. [`PersonCircleAvatar`](mobile/lib/presentation/widgets/people/person_circle_avatar.widget.dart) then shows that photo’s thumbnail immediately.
 - Remaining: that preview lives only in memory and uses the full chosen photo thumbnail. After restart, avatars go back to `/people/{id}/thumbnail` once the server crop exists. PixelUnion still rejects a featured photo with `Invalid assetId for feature face or asset is offline` (HTTP 400) when the photo has no usable face for that person. The client still shows that rejection as an error, which is correct.
 
+**How it should look**
+
+1. Drop **Select featured photo**. Do not keep a separate person-page photo picker.
+2. Open a photo, then choose **Set as**.
+3. **Set as** offers:
+   - **Set as my profile picture**
+   - **Set as album cover**, if that option is needed
+   - the faces of other people in the photo, which can be clicked
+4. After picking a person, the crop/resize tool opens, defaulting to that person's face, then OK.
+
 **How to implement**
 
-1. On a person page, add “Use as profile photo” for a selected face/asset.
-2. Call `PUT /api/people/{id}` with `featureFaceAssetId`.
-3. Refresh the local person row so the new thumbnail shows immediately.
+1. Remove the person-page **Select featured photo** entry.
+2. Rename the photo action to **Set as**, and list the choices above.
+3. After a person is picked, open the existing crop/resize tool on that photo, with the crop defaulting to that person's face.
+4. Call `PUT /api/people/{id}` with `featureFaceAssetId` for a person, or the existing user-avatar path for **Set as my profile picture**.
+5. Refresh the local person row so the new thumbnail shows immediately.
 
 **Effort:** Small to medium. No server change.
 
@@ -158,15 +171,19 @@ Status labels used below:
 3. If the photo has several people, let the user pick one of those people only.
 4. Keep a separate choice to set the signed-in user’s own profile picture.
 
+Latest follow-up: drop the picker. Use **Set as** on an opened photo, then the crop/resize tool.
+
 ---
 
 ## 4. Merge several recognized faces
 
 **Original request:** Fusionner plusieurs visages reconnus
 
-**Status:** Implementation is in the app. Person page can merge selected faces with `POST /api/people/merge`. Merge is capped at 5 people. Naming a person whose name already exists proposes merging into that existing person. Device retest is still needed. **Existing API.**
+**Status:** Merge itself works. Person page can merge selected faces with `POST /api/people/merge`. Merge is capped at 5 people. Naming a person whose name already exists proposes merging into that existing person. Latest device test (2027-01-01): after a successful merge, the app still shows "error occured" and "0 photos". That remaining bug is requested and not done. **Existing API.**
 
 **Device test:** Earlier note: not tested yet, with a follow-up to propose a merge when a chosen name already exists. Auto-merge is now in the app. Device retest is still needed.
+
+**Latest device test (2027-01-01):** "Even tho the merge is working, I still get \"error occured\" and I see \"0 photos\"". Merge itself works. The remaining bug is the error message plus the 0 photos display. Requested, not done.
 
 **Current state**
 
@@ -175,6 +192,7 @@ Status labels used below:
 - [`PersonApiRepository.merge`](mobile/lib/data/server/person.dart) treats a 2xx as success even when the body is missing or unexpected.
 - Saving a name that already exists opens [`PersonNameMergeDialog`](mobile/lib/presentation/widgets/people/person_name_merge_dialog.widget.dart). The user can merge into the existing person, keep the names separate, or cancel.
 - Web merge UI remains `MergeFaceSelector.svelte` and `PersonMergeSuggestionModal.svelte`.
+- Latest device test: merge itself works. After merge, the app still shows "error occured" and "0 photos".
 
 **How to implement**
 
@@ -188,33 +206,66 @@ Status labels used below:
 
 ---
 
-## 5. Album list: see who has access, and filter that list by access
+## 5. Shared filters
 
-**Original request:** Dans la liste des albums, voir qui y a accès, et pouvoir filtrer par accès cette même liste
+This section merges items 5, 6, and 7, plus the filter tweaks from the 2027-01-01 notes on items 11, 16, 18, and 19. Items 6 and 7 stay as pointers to this section.
 
-**Status:** Implementation is in the app. Album list tiles and cards show who has access and roles. Filters are three buttons: **All**, **Shared with**, and **I am**. Device retest of those three buttons is still needed. **Local.**
+**Original requests**
 
-**Device test:** Access display was good. Follow-up asked for **All** / **Shared with** / **I am**. Those buttons are now in the app. Device retest is still needed.
+- Item 5: Dans la liste des albums, voir qui y a accès, et pouvoir filtrer par accès cette même liste
+- Item 6: Combiner des filtres : 1 album + 1 autre album + les favs + 1 personne
+- Item 7: Pouvoir exclure, pouvoir dire 'seulement ça' (pour 1 personne, donc exclure les autres) ; pouvoir tout exclure et donc avoir les photos sans personne
+
+**Status:** Earlier Search filters, person include/exclude, and album-list **All** / **Shared with** / **I am** are in the app. Latest device test (2027-01-01) asked for one shared filter system. Same filters on Search, album views, people views, places views, and favorites view. The current view pre-sets its own filter, and the other filters stay available. Star rating, Favorites, In an album, In archive, **Shared with**, and **I am** tweaks are requested. Those requested changes are not done. **Existing API / Local.**
+
+**Device test**
+
+- Item 5: Access display was good. Follow-up asked for **All** / **Shared with** / **I am**. Those buttons are now in the app. Device retest is still needed.
+- Item 6: Earlier pass was brilliant. Follow-up asked for Search **Shared with** and **I am**. Those filters are now in the app. Device retest is still needed.
+- Item 7: Awesome.
+
+**Latest device test (2027-01-01):** Filters are great and really useful. Add them in album views, people views, places views, and favorites view. Same filters, but one is already set by default. Example: Albums > "My album" shows photos from this album only, plus the other filters. Star rating must be stars, not numbers; not Include/Exclude, but `-` / `=` / `+`, and several of those can be selected together, such as `+` and `=`. In Star rating, put Favorites include/exclude. This replaces Display options > Favorites. In Albums, put In an album include/exclude. This replaces the one in Display options. Put In archive include/exclude in the Date filter. **Shared with** and **I am** must also have include/exclude. Put this both in album list view, and everywhere else there are filters, not just in Search.
 
 **Current state**
 
 - Album page shows shared-user avatars ([`mobile/lib/widgets/album/remote_album_shared_user_icons.dart`](mobile/lib/widgets/album/remote_album_shared_user_icons.dart)).
 - Album options lists names, emails, and roles ([`mobile/lib/presentation/pages/album_options.page.dart`](mobile/lib/presentation/pages/album_options.page.dart)).
 - Album list tiles and grid cards show access avatars and roles ([`mobile/lib/presentation/widgets/album/album_tile.dart`](mobile/lib/presentation/widgets/album/album_tile.dart), [`mobile/lib/presentation/widgets/album/album_selector.widget.dart`](mobile/lib/presentation/widgets/album/album_selector.widget.dart)).
-- Albums-tab filters are **All**, **Shared with**, and **I am**. **Shared with** opens me plus the people list. **I am** opens owner, editor, or viewer. The same query uses local `remoteAlbumUser`.
-- Companion albums stay hidden on the Albums tab when their parent is visible. Item 19 adds an **Auto albums** filter next to those three buttons.
+- Albums-tab filters are **All**, **Shared with**, and **I am**. **Shared with** opens me plus the people list. **I am** opens owner, editor, or viewer. The same query uses local `remoteAlbumUser`. Those two access filters do not yet have include/exclude.
+- Companion albums stay hidden on the Albums tab when their parent is visible. Item 11 covers Auto / Sync on the album list.
+- Mobile Search combines people, albums, favorites, tags, dates, location, camera, media type, star rating, **Shared with**, and **I am** ([`mobile/lib/models/search/search_filter.model.dart`](mobile/lib/models/search/search_filter.model.dart), [`mobile/lib/presentation/pages/search/search.page.dart`](mobile/lib/presentation/pages/search/search.page.dart)).
+- Search pickers have an Include / Exclude switch. Selected people keep their mode, so include and exclude can mix. “Only this person” includes that person and excludes every other known person. “Photos with no person” sends `hasPeople: { eq: false }`.
+- Star rating on Search still uses numbers and Include/Exclude. Favorites, archive, and not-in-any-album still live under Display options.
+- Metadata Search sends structured `filter`. Included albums use `albumIds.all`. Access filters first resolve matching album ids from local `remoteAlbumUser`, then restrict Search to those albums ([`mobile/lib/domain/services/search.service.dart`](mobile/lib/domain/services/search.service.dart), [`mobile/lib/models/search/structured_search_filter.dart`](mobile/lib/models/search/structured_search_filter.dart)).
+- If the Search is only **Shared with** / **I am**, the app can load matching photos from the local database.
+- Album views, people views, places views, and favorites view do not yet offer this same filter set.
+- CLIP / context Search still has the ranked-page limit described in item 11.
+
+**How it should look**
+
+1. One shared filter system. The same filters appear on Search, album views, people views, places views, and favorites view.
+2. The current view pre-sets its own filter. The other filters stay available. Example: open Albums > "My album", see photos from this album only, and still use the other filters.
+3. Keep person include/exclude, only-this-person, and photos with no person.
+4. Star rating uses stars, not numbers. The choices are `-` / `=` / `+`, and several of those can be selected together.
+5. Favorites include/exclude lives in Star rating. This replaces Display options > Favorites.
+6. In an album include/exclude lives in Albums. This replaces that Display options control.
+7. In archive include/exclude lives in the Date filter.
+8. **Shared with** and **I am** get include/exclude, on the album list and everywhere filters exist.
+9. Album list still shows who has access and roles on each album.
 
 **How to implement**
 
-1. On each album list tile or card, show member avatars from local `remoteAlbumUser`.
-2. Extend album list filters, for example:
-   - shared with person X
-   - I am owner
-   - I am editor
-   - I am viewer
-3. Apply those filters in the local album query ([`mobile/lib/domain/services/remote_album.service.dart`](mobile/lib/domain/services/remote_album.service.dart) and [`mobile/lib/presentation/widgets/album/album_selector.widget.dart`](mobile/lib/presentation/widgets/album/album_selector.widget.dart)).
+1. Reuse the Search filter chips and `SearchFilter` on album, people, places, and favorites photo views. Pre-set the filter that belongs to the current view.
+2. On each album list tile or card, keep member avatars from local `remoteAlbumUser`.
+3. Give **Shared with** and **I am** include/exclude on the album list and on every photo view that has filters.
+4. Move Favorites include/exclude into Star rating, In an album include/exclude into Albums, and In archive include/exclude into Date. Remove those Display options controls.
+5. Change Star rating to stars with `-` / `=` / `+`, and allow several of those to be selected together.
+6. Send the combined query with structured `filter` on `POST /api/search/metadata`. Prefer local Drift when the library is fully synced and the current view is already local.
+7. Keep existing people include/exclude, only-this-person, and no-person filters.
 
-**Effort:** Medium. No server change. Roles are already synced.
+**Local alternative:** query Drift (`remoteAlbumAsset`, faces, favorites) when the library is fully synced. The Search API is more reliable for large libraries.
+
+**Effort:** Medium. No server change. Roles are already synced. Structured search still depends on PixelUnion’s current Immich version (this fork is v3.4.3).
 
 **Follow-up after device test**
 
@@ -222,60 +273,27 @@ Status labels used below:
 2. **Shared with** asks for me or another person.
 3. **I am** asks for owner, editor, or viewer.
 
+Latest follow-up: one shared filter system, with the tweaks above. Album-list Auto / Sync is item 11.
+
 ---
 
 ## 6. Combined filters: album + another album + favorites + a person
 
-**Original request:** Combiner des filtres : 1 album + 1 autre album + les favs + 1 personne
-
-**Status:** Implementation is in the app. Search can combine albums, favorites, people, **Shared with**, and **I am**. Those two access filters can combine with the other Search chips. Device retest of **Shared with** and **I am** is still needed. **Existing API / Local.**
+**Status:** Merged into item 5. Search can already combine albums, favorites, people, **Shared with**, and **I am**. The requested shared filter system is not done.
 
 **Device test:** Earlier pass was brilliant. Follow-up asked for Search **Shared with** and **I am**. Those filters are now in the app. Device retest is still needed.
 
-**Current state**
-
-- Mobile Search combines people, albums, favorites, tags, dates, location, camera, media type, **Shared with**, and **I am** ([`mobile/lib/models/search/search_filter.model.dart`](mobile/lib/models/search/search_filter.model.dart), [`mobile/lib/presentation/pages/search/search.page.dart`](mobile/lib/presentation/pages/search/search.page.dart)).
-- **Shared with** picks me or another person. **I am** picks owner, editor, or viewer, the same pattern as the Albums tab.
-- Metadata Search sends structured `filter`. Included albums use `albumIds.all`. Access filters first resolve matching album ids from local `remoteAlbumUser`, then restrict Search to those albums ([`mobile/lib/domain/services/search.service.dart`](mobile/lib/domain/services/search.service.dart), [`mobile/lib/models/search/structured_search_filter.dart`](mobile/lib/models/search/structured_search_filter.dart)).
-- If the Search is only **Shared with** / **I am**, the app can load matching photos from the local database.
-- CLIP / context Search still has the ranked-page limit described in item 19.
-
-**How to implement**
-
-1. Add an album picker to Search, multi-select.
-2. Extend `SearchFilter` with selected albums.
-3. Send `albumIds` (and `isFavorite` / `personIds`) on `POST /api/search/metadata`. Prefer structured `filter` if the generated Dart client supports it after codegen.
-4. Keep existing people and favorites chips so the combination is album AND album AND favorites AND person.
-
-**Local alternative:** query Drift (`remoteAlbumAsset`, faces, favorites) when the library is fully synced. The Search API is more reliable for large libraries.
-
-**Effort:** Medium. No server change.
+**Latest device test (2027-01-01):** See item 5.
 
 ---
 
 ## 7. Exclude a person, “only this person”, photos with no person
 
-**Original request:** Pouvoir exclure, pouvoir dire 'seulement ça' (pour 1 personne, donc exclure les autres) ; pouvoir tout exclure et donc avoir les photos sans personne
-
-**Status:** Implementation is in the app. Search can include or exclude people, keep only one person, and find photos with no person. The same include/exclude switch applies to the other Search filters. **Existing API.**
+**Status:** Merged into item 5. Search can include or exclude people, keep only one person, and find photos with no person. Spreading that shared filter system to the other views is not done.
 
 **Device test:** Awesome.
 
-**Current state**
-
-- Search pickers have an Include / Exclude switch. Selected people keep their mode, so include and exclude can mix.
-- “Only this person” includes that person and excludes every other known person.
-- “Photos with no person” sends `hasPeople: { eq: false }`.
-- Metadata Search uses structured `filter` and cursor pagination.
-
-**How to implement**
-
-1. Give each selected person a mode: include / exclude.
-2. “Only this person” = include that person **and** exclude every other known person, or use include-one plus a dedicated only-this flag if the UI stays simpler.
-3. “Photos with no person” = send `hasPeople: { eq: false }` (or a local Drift query for assets with no visible faces).
-4. Switch Search requests to structured `filter` so include, exclude, and no-people can combine with albums and favorites.
-
-**Effort:** Medium. No server change if PixelUnion’s current Immich version still serves structured search (this fork is v3.4.3).
+**Latest device test (2027-01-01):** See item 5.
 
 ---
 
@@ -285,9 +303,11 @@ Status labels used below:
 
 The family flow is: the owner still sees the whole original album; the other person is shared a companion album that contains only that album’s favorites. **Viewer light** is not needed. On the family Android app the owner still sees **one** album. The two server names only show up on PC, web, and official apps.
 
-**Status:** Implementation is in the app for 8a and 8b. Device retest is still needed. Item 17 access inheritance stays independent and does not cascade. **Local / Existing API.**
+**Status:** Implementation is in the app for 8a and 8b. Device retest is still needed. Latest device test (2027-01-01) asked that changing the naming convention prompt, before save, whether to rename current albums to the new convention. That prompt and rename are not done. Item 17 access inheritance stays independent and does not cascade. **Local / Existing API.**
 
 **Device test:** Previous note was WIP. Role picker, change role, favorites-only companion albums, and the naming setting are now in the app. Device retest is still needed.
+
+**Latest device test (2027-01-01):** When changing the naming convention in the settings, before it saves, it must prompt the user whether to update the current album names to match the change. Example: the current convention suffixes every favorites album with `" 🤍"`, and the new convention prefixes every original album with `"📀 "`. Then it must rename all the original albums to add the new prefix, and find all albums with `" 🤍"` at the end and drop the suffix. The rename must add the new marker and remove the old one.
 
 ### 8a. Show and set owner / editor / viewer
 
@@ -302,7 +322,7 @@ The family flow is: the owner still sees the whole original album; the other per
 
 ### 8b. Favorites-only share via companion album
 
-**Status:** Implementation is in the app. Share can send the original album or a favorites-only companion album. Naming is a one-time setting. The family Android album list hides companion albums when the parent is visible. Device retest is still needed. **Local / Existing API.** No server role change. Item 17 stays independent.
+**Status:** Implementation is in the app. Share can send the original album or a favorites-only companion album. Naming is a setting. The family Android album list hides companion albums when the parent is visible. Latest request: changing that naming convention must ask, before save, whether to rename current albums. That rename prompt is not done. **Local / Existing API.** No server role change. Item 17 stays independent.
 
 - For each family album, the Android app maintains a companion album that holds only that album’s favorites.
 - The owner keeps using the original album and sees every photo in it.
@@ -310,13 +330,15 @@ The family flow is: the owner still sees the whole original album; the other per
 - Official web, PC, and PixelUnion apps see both albums as normal albums. The companion is the album that gets shared for favorites-only access.
 - Recipients never get a favorites-only view of the original album.
 
-**Naming is a setting, set once**
+**Naming is a setting**
 
 - Choose which album is marked: the original, or the favorites album.
 - Choose prefix or suffix.
 - Choose the marker text. Default marker: ` 🤍`.
 - Default if the user never opens the setting: keep the original name clean, mark the favorites album. Example: original `Vacances`, companion `Vacances 🤍`.
 - After that, renaming a parent album updates the companion name from the same rule.
+- Changing the naming convention must ask, before save, whether to rename current albums to the new convention.
+- If the user accepts, the rename adds the new marker and removes the old one. Example: old suffix `" 🤍"` on favorites albums, new prefix `"📀 "` on original albums. Rename the original albums to add `"📀 "`, and drop `" 🤍"` from albums that end with it.
 
 **How to implement**
 
@@ -325,13 +347,14 @@ The family flow is: the owner still sees the whole original album; the other per
 3. Share the companion album with existing `owner` / `editor` / `viewer` roles through [`mobile/lib/domain/services/remote_album.service.dart`](mobile/lib/domain/services/remote_album.service.dart).
 4. Hide or group companion albums in the family Android album list. Official apps still show them under their server names.
 5. On share, offer “share all” (original album) or “share favorites only” (the companion album). If the parent album is renamed, rename the companion with the stored naming rule.
+6. When the naming convention changes, prompt before save. If the user accepts, rename current albums: add the new marker and remove the old one.
 
 **Effort:** 8a medium. 8b medium. No server change.
 
 **Current state**
 
 - [`CompanionAlbumService`](mobile/lib/domain/services/companion_album.service.dart) creates or finds the companion from the stored naming rule, keeps membership in sync with owner favorites, and renames the companion when the parent is renamed.
-- Settings > Albums holds the naming setting: which album is marked, prefix or suffix, and marker text. Default marker: ` 🤍`. Default marks the favorites album ([`mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart`](mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart)).
+- Settings > Albums holds the naming setting: which album is marked, prefix or suffix, and marker text. Default marker: ` 🤍`. Default marks the favorites album ([`mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart`](mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart)). Changing the convention does not yet ask whether to rename current albums.
 - Share offers **Share all** or **Share favorites only**. Favorites-only invites the companion album ([`mobile/lib/presentation/widgets/album/album_share.dart`](mobile/lib/presentation/widgets/album/album_share.dart)).
 - The family Android Albums tab, album pickers, and photo **Appears in** hide a companion when its parent is also visible. Official web, PC, and PixelUnion apps still show both server names.
 - Album options list favorites-only members under a separate heading when they are shared only on the companion.
@@ -365,7 +388,7 @@ Do **not** plan:
 
 - Stored on the server as the asset rating, saved with `PUT /api/assets/{id}`. Local Drift keeps it on the remote asset EXIF row.
 - Displayed and edited in the photo details sheet, under **Star rating**, with [`RatingDetails`](mobile/lib/presentation/widgets/asset_viewer/asset_details/rating_details.widget.dart).
-- Search can filter by star rating.
+- Search can filter by star rating. Item 5 asks that this filter use stars and `-` / `=` / `+`.
 - All of that UI is hidden unless the account preference **ratings** is enabled. That switch lives on the web/user feature settings, not as a family-only control. If the photo sheet shows no stars, enable ratings for the account first.
 
 **Current state**
@@ -386,28 +409,50 @@ Do **not** plan:
 
 **Original request:** Corriger les dates à l'import : voir Immich-Metadata-Update sur Github
 
-**Status:** Implementation is in the app. The overview lists patterns that still need a date, hides already-correct groups by default, and opens unmatched filenames as a reviewable block. Pattern review happens on the list/grid screen. Each photo can keep its current date or take the filename date. Manual unmatched dates are saved in the description, never in the filename. Device retest is still needed. **Local / Existing API.**
+**Status:** Earlier date-repair flow is in the app. Latest device test (2027-01-01) found that grid view is not the same photo grid as the rest of the app, so selected photos are not visible, and opening one photo hits a Flutter assertion about dependents. Pattern editing still needs buttons that insert YY, YYYY, DD, MM, HH, and the second MM at the cursor. Patterns should use DD, MM, HH rather than `<day>`, `<month>`. Those requested changes are not done. **Local / Existing API.**
 
 **Device test:** Follow-up asked for unmatched review, already-correct hiding, list/grid confirmation, current versus filename dates, and description recording for unmatched photos. That flow is now in the app. Device retest is still needed. Filenames are never renamed.
+
+**Latest device test (2027-01-01):** Grid view is hardly usable because it is not the same component as elsewhere, and selected photos cannot be seen. Opening one photo always hits: `'package: flutter/src/widgets/ framework. dart': Failed assertion: Line 6281 pos 12: "-dependents. Is Empty': is not true`. Pattern editing needs an easy way to add YY, YYYY, DD, MM, HH, and MM. Buttons that insert those tokens at the current position are the easy path. `<day>`, `<month>`, and similar tokens make patterns hard to use, so patterns should use DD, MM, HH, and the other short tokens.
+
+**Date-repair rules**
+
+- Hide already-matching dates. A calendar-date match counts as correct. Time of day is ignored for that match, and those photos are left unchanged.
+- Filenames are never renamed.
+- Manual unmatched dates are saved in the description.
+- The user always controls date and time.
+- Pattern review happens on the list/grid screen. The overview has no Accept / Edit / Reject and no Apply button.
 
 **Current state**
 
 - Dates are often missing from metadata but present in the filename. Example: `20261218 photo de mamie` means 18 December 2026.
 - Library > **Fix photo dates** scans filenames, assigns each photo to the most specific pattern, and shows simple count cards ([`mobile/lib/presentation/pages/filename_date_repair.page.dart`](mobile/lib/presentation/pages/filename_date_repair.page.dart)).
 - The overview has no Accept / Edit / Reject and no Apply button. Opening a pattern shows current date and time, then the filename date when the calendar day differs ([`mobile/lib/presentation/pages/filename_date_pattern_grid.page.dart`](mobile/lib/presentation/pages/filename_date_pattern_grid.page.dart)).
-- Each photo can be opened in the viewer, kept, or written. **Accept all** writes the remaining filename dates on that pattern screen. Already-correct calendar dates are never rewritten.
+- Pattern grid view is a separate component from the rest of the app. Latest device test: selected photos are not visible, and opening one photo hits the Flutter dependents assertion.
+- Pattern editing still uses tokens such as `<day>` and `<month>`. There are no insert buttons for YY, YYYY, DD, MM, HH, and the second MM.
+- Each photo can be opened in the viewer, kept, or written. **Accept all** writes the remaining filename dates on that pattern screen. Already-correct calendar dates are never rewritten. The user always controls date and time.
 - Unmatched filenames open a Search-style list/grid. A manual date change writes `dateTimeOriginal` and records the date in the description ([`mobile/lib/domain/filename_date/filename_date_description.dart`](mobile/lib/domain/filename_date/filename_date_description.dart)).
 - Reload rescans filenames, descriptions, and local handled ids. Review decisions persist on the device.
 - The referenced desktop tool is [FlorianKrauseResearch/Immich-Metadata-Update](https://github.com/FlorianKrauseResearch/Immich-Metadata-Update). It is optional extra help, not the primary path.
 
+**How it should look**
+
+1. Grid view uses the same photo grid as the rest of the app, including visible selection.
+2. Opening one photo uses the same viewer path as the rest of the app, without the dependents assertion.
+3. Pattern editing has buttons that insert YY, YYYY, DD, MM, HH, and the second MM at the cursor.
+4. Patterns use DD, MM, HH, and the other short tokens, rather than `<day>`, `<month>`.
+5. Keep the date-repair rules above.
+
 **How to implement**
 
 1. Scan asset filenames for local photos and for already imported remote assets.
-2. Detect one or more regex/date patterns. The library may use different patterns for different photo sets.
+2. Detect one or more date patterns. The library may use different patterns for different photo sets. Patterns use DD, MM, HH, and the other short tokens.
 3. Show detected patterns and example matches. **Do not change any date until the user confirms.**
-4. Let the user keep the current date or use the filename date, and accept, edit, or reject each pattern on the list/grid screen.
-5. Write confirmed dates with existing `PUT /api/assets/{id}` `dateTimeOriginal`.
-6. Keep unmatched filenames reviewable so the user can set a date, record it in the description, or add a custom pattern. Never rename the file.
+4. Use the same photo grid as the rest of the app on the pattern list/grid screen, including visible selection.
+5. Let the user keep the current date or use the filename date, and accept, edit, or reject each pattern on the list/grid screen. The user always controls date and time.
+6. Write confirmed dates with existing `PUT /api/assets/{id}` `dateTimeOriginal`.
+7. Keep unmatched filenames reviewable so the user can set a date, record it in the description, or add a custom pattern. Never rename the file.
+8. Hide already-matching dates. Treat a calendar-date match as correct.
 
 **Effort:** Medium to hard. No server change.
 
@@ -440,35 +485,79 @@ Do **not** plan:
 
 ---
 
-## 11. Easier import
+## 11. Albums as the organization unit
 
-**Original request:** Importation plus facile — https://pixelunion.eu/fr/blog/immich-folder-album-creator
+This section merges items 11, 16, and 19, plus the album parts of the 2027-01-01 notes on items 11, 16, 18, and 19. Items 16 and 19 stay as pointers to this section. Filter tweaks live in item 5.
 
-**Status:** Implementation is in the app. The app can create or reuse an album from a selected local folder, upload missing photos, and add them. After confirmation, hashing and upload continue in the background with a progress banner and Cancel. Library > **On this device** has **Import as album** on the full list and on an opened folder. Target picking is item 16. Device retest of background upload and **Import as album** is still needed. **Local / Existing API.** The linked desktop tool is the wrong primary tool for hosted PixelUnion.
+**Original requests**
 
-**Device test:** Earlier pass was good. Background upload and **Import as album** on **On this device** are now in the app. Device retest of those follow-ups is still needed.
+- Item 11: Importation plus facile — https://pixelunion.eu/fr/blog/immich-folder-album-creator
+- Item 16: when saving a local folder to an album, define a source and a target. Example: phone folder `Christmas` must go to album `Happy Christmas!`.
+- Item 19: Automatic albums. Use search, combine any filters accessible through search, then next to "select all", have a button "add to automatic album" or shorter "auto album" (a wand could be a great icon).
+
+**Status:** Earlier folder import, source/target mapping, and Search auto albums are in the app. Latest device test (2027-01-01) asked to treat the album as the organization unit. Current cloud backup cannot choose the destination album. Folder import is buggy and does not sync. The requested album model is not done. **Local / Existing API.** The linked desktop tool is the wrong primary tool for hosted PixelUnion.
+
+**Device test**
+
+- Item 11: Earlier pass was good. Background upload and **Import as album** on **On this device** are now in the app. Device retest of those follow-ups is still needed.
+- Item 16: Device retest of the source/target mapping is still useful.
+- Item 19: This item was a Missing proposal. The client flow is now in the app. Device retest is still needed.
+
+**Latest device test (2027-01-01):** The organization unit in Immich is the album. Photos should enter an album from a local folder, either by importing it or by sync; from a combination of folders, called auto-albums in that note; or by hand, from photos on the server or local photos. The current way is bad. The cloud sync option cannot select where the photos from a local folder go. Folder import is buggy and does not cover syncing. Album options that do not exist on the server should be stored in the album description, in a part hidden from the user of the app, and edited only through album options. Any album can sync from one or more local folders. Any album can have filter rules. An auto album is a normal album, and adding photos by hand is always allowed. The album list should show sync and auto icons, and one button should filter All / Auto / Sync. Creating an album with **+** should offer, after add assets, settings, sync, and auto.
+
+The 2027-01-01 heading listed item 18 with 11, 16, and 19. The body of that note never asks to link a person to a contact, Geneanet id, or PixelUnion user. A person-filter album belongs here. Contact, Geneanet, and PixelUnion-user linking stays item 18.
 
 **Current state**
 
-- PixelUnion’s blog points at [Salvoxia/immich-folder-album-creator](https://github.com/Salvoxia/immich-folder-album-creator).
-- That tool builds albums from an **external library** folder tree mounted on the Immich server.
-- PixelUnion blocks `/api/libraries` ([`server/src/middleware/blocked-route.guard.ts`](server/src/middleware/blocked-route.guard.ts)).
-- folder-album-creator **3.0.0** targets Immich **v4**. This fork is Immich **v3.4.3**.
-- In-app flow: Library quick access, [`FolderAlbumPage`](mobile/lib/presentation/pages/folder_album.page.dart), and [`FolderAlbumJobNotifier`](mobile/lib/providers/infrastructure/folder_album_job.provider.dart). After confirm, the page pops and the job continues in the background with [`FolderAlbumProgressBanner`](mobile/lib/presentation/widgets/album/folder_album_progress_banner.widget.dart) and Cancel.
+- PixelUnion’s blog points at [Salvoxia/immich-folder-album-creator](https://github.com/Salvoxia/immich-folder-album-creator). That tool builds albums from an **external library** folder tree mounted on the Immich server. PixelUnion blocks `/api/libraries` ([`server/src/middleware/blocked-route.guard.ts`](server/src/middleware/blocked-route.guard.ts)). folder-album-creator **3.0.0** targets Immich **v4**. This fork is Immich **v3.4.3**.
+- In-app folder import: Library quick access, [`FolderAlbumPage`](mobile/lib/presentation/pages/folder_album.page.dart), and [`FolderAlbumJobNotifier`](mobile/lib/providers/infrastructure/folder_album_job.provider.dart). After confirm, the page pops and the job continues in the background with [`FolderAlbumProgressBanner`](mobile/lib/presentation/widgets/album/folder_album_progress_banner.widget.dart) and Cancel.
 - **On this device** list rows, the opened local folder timeline, and the list app bar can start **Import as album** ([`mobile/lib/presentation/pages/local_album.page.dart`](mobile/lib/presentation/pages/local_album.page.dart), [`mobile/lib/presentation/pages/local_timeline.page.dart`](mobile/lib/presentation/pages/local_timeline.page.dart)).
-- [`SyncLinkedAlbumService`](mobile/lib/domain/services/sync_linked_album.service.dart) can create or reuse a remote album for a local folder without requiring the global `syncAlbums` backup setting. Item 16 stores a possibly different target name on `linkedRemoteAlbumId`.
+- After picking a local folder, the user can choose an existing album or create one with another name. The mapping is stored on `linkedRemoteAlbumId`. Changing the target moves that folder’s already uploaded photos. Example: source `Christmas` on the phone, target `Happy Christmas!` on the server.
+- [`SyncLinkedAlbumService`](mobile/lib/domain/services/sync_linked_album.service.dart) can create or reuse a remote album for a local folder without requiring the global `syncAlbums` backup setting, and can link by explicit album id when the names differ.
+- Current cloud backup cannot choose the destination album. Backup album sync still matches unlinked folders by the local folder name. Folder import is buggy and does not sync.
+- Search results show a wand **Auto album** next to **Select all** ([`mobile/lib/presentation/widgets/search/auto_album_timeline_button.widget.dart`](mobile/lib/presentation/widgets/search/auto_album_timeline_button.widget.dart)). The Albums tab has an **Auto albums** filter. An auto album can change filters. **Also keep photos I add** is optional and off by default.
+- Auto-album records live in local `Store` on this phone ([`mobile/lib/infrastructure/repositories/auto_album.repository.dart`](mobile/lib/infrastructure/repositories/auto_album.repository.dart)). Manual extras and manual excludes are stored only in those local records. Another phone, or official apps, see a normal album whose membership last changed when this family client synced.
+- **Change filters** opens Search with the saved filters and a Save filters action. There is no Cancel control to leave that edit without saving.
+- CLIP / context Search with structured filters such as **Shared with**, **I am**, exclude, or only-this-person keeps one ranked page of up to 1000 results ([`mobile/lib/domain/services/search.service.dart`](mobile/lib/domain/services/search.service.dart)). An auto album from that Search can only keep that ranked set.
+- Immich albums have no saved-search or live-query field ([`server/src/schema/tables/album.table.ts`](server/src/schema/tables/album.table.ts)). `POST /api/albums` creates a normal album. Membership is only the assets currently in the album.
+- This v3.4.3 repo includes user **Workflows** and core-plugin templates labeled **Smart album**. Those workflows cannot express the full Search filter combination. Do not depend on workflows or extra hosted jobs.
+- PixelUnion and Immich still do **not** keep a saved Search as a live automatic album on the server.
+
+**How it should look**
+
+1. The album is the organization unit.
+2. Photos enter an album by local-folder import or sync, by filter rules, or by hand from server or local photos.
+3. Any album can sync from one or more local folders. Any album can have filter rules.
+4. An auto album is a normal album. Adding photos by hand is always allowed.
+5. Store these options in the album description, in a block the family app hides from the user and edits only through album options.
+6. Hidden description examples:
+   - album that automatically imports photos from local folders Camera and Mes photos: `--- sync : "Camera", "Mes photos" ---`
+   - auto album of photos with Papa and without Mama: `--- person : include "Papa", exclude "Mama" ---`
+   - auto album made of favorites of the album Family:
+
+     ```text
+     --- favorites ---
+     --- album : "Family" ---
+     ```
+
+7. Album list shows sync and auto icons. One button filters All / Auto / Sync.
+8. Creating an album with **+** offers, after add assets, settings, sync, and auto.
+9. A person-filter album is a normal album with a person filter rule. After creating it, the user can share it with existing album sharing. Face matches can be wrong, and a shared photo is shared in full, including other people in it.
+10. Filter rules use the shared filter system in item 5.
 
 **How to implement**
 
-1. Add an in-app action: **Create album from selected local folder**.
-2. Let the user pick a device folder / local album already known to the app.
-3. Create or reuse a remote album, upload missing photos if needed, then add the uploaded assets.
-4. Reuse local-album linking from `SyncLinkedAlbumService`, without requiring the global `syncAlbums` backup setting.
-5. Computer import can still use Immich CLI or the web UI, then the normal album API. Do not use Salvoxia folder-album-creator or `/api/libraries`.
+1. Keep using existing album APIs: `POST /api/albums`, `PUT /api/albums/{id}`, `PUT /api/albums/{id}/assets`, and `DELETE /api/albums/{id}/assets`. Do not add a PixelUnion server table or album field.
+2. Read and write the hidden description block with the existing album description field. Hide that block in the family app. Edit it only through album options.
+3. Local-folder sync: select one or more local folders on the album. Upload missing photos if needed, then add them to that album. Reuse `SyncLinkedAlbumService` and `linkedRemoteAlbumId` where that still fits. Let a local folder target an album whose name differs from the folder name.
+4. Filter rules: save the shared `SearchFilter` in the hidden description block. Re-run that Search with `POST /api/search/metadata` and structured `filter`, and `POST /api/search/smart` when the saved query is context/CLIP search. Page through metadata results. Smart/context search has no cursor in this Immich version and returns a ranked page.
+5. Keep membership in sync with a local watcher/job on the phone. Official web, PC, and PixelUnion apps still see a normal album. Membership updates when this family client syncs.
+6. Adding photos by hand is always allowed. If the user removes a photo that still matches a filter rule, keep that removal so the next sync does not put it back, unless the user adds the photo again.
+7. On the Albums tab, show sync and auto icons, and one All / Auto / Sync button. Keep who has access on each album. Access filters stay in item 5.
+8. After **+** and add assets, offer settings, sync, and auto.
+9. Do not depend on PixelUnion enabling external libraries. Do not use Salvoxia folder-album-creator or `/api/libraries`. Computer import can still use Immich CLI or the web UI, then the normal album API.
 
-Do not depend on PixelUnion enabling external libraries.
-
-**Effort:** Medium. No server change.
+**Effort:** Medium to hard. No PixelUnion server change for a client-driven album description block plus existing search, album add/remove, and album-share APIs.
 
 **Follow-up after device test**
 
@@ -476,13 +565,29 @@ Do not depend on PixelUnion enabling external libraries.
 2. Show progress in a way that still lets the user browse photos, albums, and settings.
 3. Keep cancel available, and still open the album when the job finishes if the user is waiting for it.
 
+Latest follow-up: album options for sync and auto, hidden description storage, All / Auto / Sync, and **+** offering settings, sync, and auto after add assets. Current cloud backup cannot choose the destination album. Folder import is buggy and does not sync.
+
 ---
 
-## 13. Sort by on On this device
+## 13. Sort by
 
-**Original request:** a way to sort by in a list. Confirmed list: **On this device**.
+**Original request:** a way to sort by in a list. Confirmed list: **On this device**. Latest request: add Sort by on Library > People and Library > Places.
 
-**Status:** Implementation is in the app. The full **On this device** list can sort by folder name, item count, or newest photo, including reverse order, and the choice is persisted. The Library preview card stays newest-first. Device retest is still needed. **Local.**
+**Status:** On this device sort is in the app. The full **On this device** list can sort by folder name, item count, or newest photo, including reverse order, and the choice is persisted. The Library preview card stays newest-first. Device retest is still needed. Latest device test (2027-01-01) asked for Sort by on Library > People and Library > Places. Those two lists are not done. **Local.**
+
+**Latest device test (2027-01-01):** Add Sort by in Library > People and Library > Places.
+
+People:
+
+- next birthday, showing the dates of birthdays: show first the person whose birthday is next, then in chronological order
+- newest photo
+- item count, showing the count
+
+Places:
+
+- closest, showing number of kms from current location. The app must ask the user for location consent, either one time or all time. If the user refuses, they cannot sort by closest.
+- newest photo
+- item count, showing the count
 
 **Current state**
 
@@ -492,13 +597,14 @@ Do not depend on PixelUnion enabling external libraries.
 - Sort mode and reverse are stored in local album settings and applied by [`localAlbumProvider`](mobile/lib/providers/infrastructure/album.provider.dart).
 - The repository already supports `name`, `assetCount`, and `newestAsset` ([`mobile/lib/infrastructure/repositories/local_album.repository.dart`](mobile/lib/infrastructure/repositories/local_album.repository.dart)).
 - [`localAlbumPreviewProvider`](mobile/lib/providers/infrastructure/album.provider.dart) keeps the Library card on newest photos.
+- Library > People and Library > Places do not yet have Sort by. Places closest does not yet ask for location consent.
 
 **How to implement**
 
-1. Add a Sort by control on the On this device list, using the remote album sort menu as the UI pattern.
-2. Offer at least folder name, item count, and newest photo. Allow reverse order.
-3. Persist the choice locally. Apply it to the full On this device list.
-4. Keep the library preview card usable; it can follow the same sort or stay on newest photos.
+1. Keep Sort by on the On this device list: folder name, item count, and newest photo. Allow reverse order. Persist the choice locally.
+2. Keep the library preview card usable; it can follow the same sort or stay on newest photos.
+3. Add Sort by on Library > People: next birthday with the birthday date, newest photo, and item count with the count.
+4. Add Sort by on Library > Places: closest with km from current location, newest photo, and item count with the count. Ask for location consent, either one time or all time, before closest can be used. If the user refuses, they cannot sort by closest.
 
 **Effort:** Small. No server change.
 
@@ -508,13 +614,16 @@ Do not depend on PixelUnion enabling external libraries.
 
 **Original request:** a quick way to switch the server between multiple servers. Above **Sign out**, show **Switch to {server name}**. Show as many buttons as servers the user has access to.
 
-**Status:** Implementation is in the app. The profile menu lists **Switch to {server name}** above Sign out for every other PixelUnion server already signed into on this phone. A still-valid saved session is restored; otherwise login opens for that host. Sign out still signs out of the current server only. Discovering the full portal environment list stays out of scope. **Local.**
+**Status:** Switch to server is in the app. The profile menu lists **Switch to {server name}** above Sign out for every other PixelUnion server already signed into on this phone. A still-valid saved session is restored; otherwise login opens for that host. Sign out still signs out of the current server only. Discovering the full portal environment list stays out of scope. Latest device test (2027-01-01) asked for a setting to add and remove accessible servers by hand, so the first switch does not require signing out and signing in again. That setting is not done. **Local.**
+
+**Latest device test (2027-01-01):** Add a setting where the user can control which servers are accessible. The user must be able to add and remove servers by hand. This removes the need to first sign out, then reconnect with the other server, for the first time.
 
 **Current state**
 
 - Profile menu is [`mobile/lib/widgets/common/app_bar_dialog/app_bar_dialog.dart`](mobile/lib/widgets/common/app_bar_dialog/app_bar_dialog.dart). Switch rows sit above Sign out ([`mobile/lib/widgets/common/app_bar_dialog/app_bar_switch_servers.dart`](mobile/lib/widgets/common/app_bar_dialog/app_bar_switch_servers.dart)).
 - Saved servers, display names, and parked sessions live in [`mobile/lib/services/pu_saved_servers.service.dart`](mobile/lib/services/pu_saved_servers.service.dart). Switching is [`mobile/lib/services/pu_server_switch.service.dart`](mobile/lib/services/pu_server_switch.service.dart).
 - PixelUnion login still picks one `*.pixelunion.eu` environment through the portal ([`mobile/lib/services/pu_login.service.dart`](mobile/lib/services/pu_login.service.dart)). After that login, the host is added to the local list.
+- There is no setting to add or remove an accessible server by hand. The first switch to a new server still depends on having signed into that server on this phone.
 - The profile drawer still shows the server URL ([`mobile/lib/widgets/common/app_bar_dialog/app_bar_server_info.dart`](mobile/lib/widgets/common/app_bar_dialog/app_bar_server_info.dart)).
 - Networking “endpoint switching” only swaps LAN/external URLs for the **same** server.
 
@@ -525,7 +634,8 @@ Do not depend on PixelUnion enabling external libraries.
 3. In the profile menu, immediately above Sign out, add one **Switch to {server name}** button for every other saved server.
 4. Switching restores that server’s saved session when the token is still valid. If it is not, open login for that host.
 5. Sign out still signs out of the current server only.
-6. This repo has no PixelUnion portal API that lists every environment the account can access. The first version uses servers already signed into on this device. Discovering the full portal list stays out of scope unless PixelUnion later exposes that list.
+6. Add a setting to add and remove accessible servers by hand. The first switch to a server added there must not require signing out and signing in again.
+7. This repo has no PixelUnion portal API that lists every environment the account can access. Discovering the full portal list stays out of scope unless PixelUnion later exposes that list.
 
 **Effort:** Medium. No PixelUnion server change.
 
@@ -560,29 +670,11 @@ Do not depend on PixelUnion enabling external libraries.
 
 ## 16. Source folder and target album
 
-**Original request:** when saving a local folder to an album, define a source and a target. Example: phone folder `Christmas` must go to album `Happy Christmas!`.
+**Status:** Merged into item 11. The earlier mapping is in the app: after picking a local folder, the user can choose an existing album or create one with another name. Latest device test: current cloud backup cannot choose the destination album, and folder import is buggy and does not sync. The requested album sync options are not done.
 
-**Status:** Implementation is in the app. After picking a local folder, the user can choose an existing album or create one with another name. The mapping is stored on `linkedRemoteAlbumId`. Changing the target moves that folder’s already uploaded photos. Device retest of this mapping is still useful. **Local / Existing API.** Extends existing item 11 without changing that number.
+**Device test:** Device retest of the source/target mapping is still useful.
 
-**Current state**
-
-- In-app flow: [`mobile/lib/presentation/pages/folder_album.page.dart`](mobile/lib/presentation/pages/folder_album.page.dart) and [`mobile/lib/domain/services/folder_album.service.dart`](mobile/lib/domain/services/folder_album.service.dart).
-- The user picks a local folder, then a target album: an existing album they own or can edit, or a new album with a chosen name.
-- Default: keep the current link if one exists; otherwise use or create an album named after the folder.
-- [`SyncLinkedAlbumService.ensureLinkedRemoteAlbum`](mobile/lib/domain/services/sync_linked_album.service.dart) can link by explicit album id, including when the names differ, and can replace a previous link.
-- If the folder is already linked, the picker shows the current target. Changing it adds this folder’s uploaded photos to the new album and removes them from the old one. Photos that are not in the folder stay put. The old album is not deleted.
-- Backup album sync still matches unlinked folders by the local folder name ([`_handleUnlinkedAlbum`](mobile/lib/domain/services/sync_linked_album.service.dart)). Once this flow stores a link, later backup sync follows that mapping.
-- The link field is `LocalAlbum.linkedRemoteAlbumId`.
-
-**How to implement**
-
-1. After choosing the source folder, let the user choose the target: an existing remote album, or a new album with a chosen name.
-2. Example: source `Christmas` on the phone, target `Happy Christmas!` on the server.
-3. Store the mapping on the local album with `linkedRemoteAlbumId`. Later uploads from that folder go to the same target, even when the names differ.
-4. If the folder is already linked, show the current target and allow changing it.
-5. Keep the current default: if the user does not pick another target, use or create an album with the folder name.
-
-**Effort:** Small to medium. No server change.
+**Latest device test (2027-01-01):** See item 11.
 
 ---
 
@@ -590,7 +682,9 @@ Do not depend on PixelUnion enabling external libraries.
 
 **Original request:** having the ability to have subalbums. Low priority.
 
-**Status:** Naming workaround is in the app. Access inheritance stays **WIP** and must not cascade. **Workaround.** Immich albums stay a flat list. Nested albums are ordinary albums whose server names use `{parent} > {album}`. True nested albums still need a PixelUnion/Immich server change.
+**Status:** Naming workaround is in the app. Access inheritance stays **WIP** and must not cascade. Latest device test (2027-01-01) asked that if no album exists whose name is the parent, the app create that parent album automatically. That auto-create is not done. The user also asked: "Also add support for infinitely nested subalbums". The family app must support subalbums nested to any depth, not only one level. Infinitely nested subalbums are requested and not done. **Workaround.** Immich albums stay a flat list. Nested albums are ordinary albums whose server names use `{parent} > {album}`. True nested albums still need a PixelUnion/Immich server change.
+
+**Latest device test (2027-01-01):** Support the case where there is no album named after the parent on the server. In this case, the app must create that parent album automatically. Access inheritance stays independent. Also: "Also add support for infinitely nested subalbums". The family app must support subalbums nested to any depth, not only one level. Requested, not done.
 
 **Current state**
 
@@ -598,6 +692,8 @@ Do not depend on PixelUnion enabling external libraries.
 - Official web, PC, and PixelUnion apps still show one full album name per album.
 - The family Android app groups children under the parent: tap `{parent}`, then tap `{album}`. Nested children are hidden on the Albums tab when their parent is visible. Search and add-to-album pickers still list every album with the full server name.
 - Opening a parent shows its own photos and its direct child albums. A nested album title shows the leaf name. **Create subalbum** stores `{parent} > {leaf}` and does not copy parent sharing or roles.
+- The family app does not yet support subalbums nested to any depth. The current grouping is one level.
+- If a child is named `{parent} > {album}` and no album exists whose name is `{parent}`, the app does not yet create that parent album automatically.
 - Renaming a nested album edits the leaf only. Renaming a parent rewrites descendant prefixes for albums the current user can update. Deleting a parent does not delete children; those children appear as orphans on the top-level list.
 - Access inheritance stays independent. Sharing a parent does **not** share children.
 
@@ -605,6 +701,8 @@ Do not depend on PixelUnion enabling external libraries.
 
 - On the server, and in official apps: the child album name is `{parent} > {album}`. Example: parent `Vacances`, child `Vacances > Plage`.
 - On the family Android app: tap `{parent}`, then tap `{album}`. The app hides the `{parent} > ` prefix and shows the nested albums inside the parent.
+- The family app must support subalbums nested to any depth, not only one level. Example: `Vacances > Plage > Matin`.
+- If no album exists whose name is the parent, create that parent album automatically.
 - Changing a parent album’s settings, such as who has access, does **not** change the children. Access inheritance is still **WIP** and needs more thought before any cascade is built.
 
 **How it was implemented**
@@ -614,6 +712,8 @@ Do not depend on PixelUnion enabling external libraries.
 3. Opening a parent shows its direct photos and its child albums. Tapping a child opens that album.
 4. Official apps keep showing the full server names, so the hierarchy stays readable outside this app.
 5. Do not copy parent sharing, roles, or other settings onto children.
+6. If no album exists whose name is the parent, create that parent album automatically with existing album APIs.
+7. Support subalbums nested to any depth in the family app, using the same `{parent} > {album}` naming workaround. This is requested and not done.
 
 **Effort:** Medium. True nested albums remain **Server** and blocked.
 
@@ -621,16 +721,18 @@ Do not depend on PixelUnion enabling external libraries.
 
 ## 18. Link recognized people
 
-**Original request:** Link a recognized person to its name on the server, its contact on the phone, and its Geneanet id, so the app can auto-fill birthdays, show a family tree, and similar features. Not necessary, but cool to consider. An earlier follow-up asked to automatically share that person’s photos with them. That photo share is now item 19: create an automatic album from a Search filtered to that identified person, then share the album.
+**Original request:** Link a recognized person to its name on the server, its contact on the phone, and its Geneanet id, so the app can auto-fill birthdays, show a family tree, and similar features. Not necessary, but cool to consider. An earlier follow-up asked to automatically share that person’s photos with them. That photo share now belongs to item 11: a person-filter album, then share the album.
 
 **Status:** Later. Not necessary. **Local / Existing API.** Do not implement now.
+
+**Latest device test (2027-01-01):** The heading listed 18 with 11, 16, and 19. The body never asks to link a person to a contact, Geneanet id, or PixelUnion user. Keep this item as later linking. A person-filter album is part of item 11. Contact, Geneanet, and PixelUnion-user linking stay later.
 
 **Current state**
 
 - A recognized person already has a name and optional birthday on the PixelUnion/Immich server. People views already list the photos in which that person appears.
 - The Android app does not link that person to a phone contact, a Geneanet profile, or a PixelUnion/Immich user account. Immich people have no stored mapping to a server user.
 - Genealogy / Geneanet tree view is already listed as a later idea.
-- Item 19 automatic albums plus existing album sharing cover sharing that person’s photos.
+- Item 11 person-filter albums plus existing album sharing cover sharing that person’s photos.
 
 **How it could look**
 
@@ -659,76 +761,11 @@ Do not depend on PixelUnion enabling external libraries.
 
 ## 19. Automatic albums
 
-**Original request:** Automatic albums. Use search, combine any filters accessible through search, then next to "select all", have a button "add to automatic album" or shorter "auto album" (a wand could be a great icon). Follow-up: list every auto album on the Albums tab; change the filters of an existing auto album; when the Search wand creates an auto album, also offer to replace the filters of an existing auto album; optionally keep photos the user adds by hand, while matching photos are still added automatically.
-
-**Status:** Implementation is in the app. Search results show a wand **Auto album** next to **Select all**. The Albums tab has an **Auto albums** filter. An auto album can change filters and optionally keep photos added by hand. Membership syncs locally on this phone. Device retest is still needed. Remaining: auto-album records stay local to this phone; CLIP keeps a ranked Search page when structured filters apply; manual extras and excludes stay local; companion hiding can hide a companion auto album when the parent is also visible; **Change filters** has no Cancel. **Local / Existing API.**
+**Status:** Merged into item 11. The earlier Search wand, Auto albums filter, change filters, and optional manual extras are in the app. Latest device test: any album can have filter rules, an auto album is a normal album, and adding photos by hand is always allowed. Those requested changes are not done.
 
 **Device test:** This item was a Missing proposal. The client flow is now in the app. Device retest is still needed.
 
-This is the general automatic album. Item 18’s earlier person auto-album is a specific use of this feature: Search photos where one identified person appears, create an automatic album from that Search, and share that album with that person using existing album sharing. Item 18 stays later linking of a recognized person to a name, phone contact, Geneanet id, or PixelUnion user.
-
-**Current state**
-
-- Search already combines the filters on [`mobile/lib/presentation/pages/search/search.page.dart`](mobile/lib/presentation/pages/search/search.page.dart): people, albums, **Shared with**, **I am**, location, tags, camera, date, media type, star rating, display options (favorites / archive / not in any album), plus text search by context, filename, description, or OCR. The current [`SearchFilter`](mobile/lib/models/search/search_filter.model.dart) is the saved query this feature keeps.
-- Search results render through [`Timeline`](mobile/lib/presentation/widgets/timeline/timeline.widget.dart) with `TimelineOrigin.search` and `appBar: null`. On that result view, **Auto album** (wand) sits next to **Select all** ([`mobile/lib/presentation/widgets/search/auto_album_timeline_button.widget.dart`](mobile/lib/presentation/widgets/search/auto_album_timeline_button.widget.dart)). The wand offers create a new auto album or replace the filters of an existing one. Create loads remaining Search pages, same as Select all.
-- After photos are selected, the Search result sheet still offers a one-time **Add to album** / **Create new album**. That copies the current selection into a normal album. An automatic album is the saved Search that keeps updating.
-- The Albums tab is [`AlbumsPage`](mobile/lib/presentation/pages/album.page.dart). [`AlbumSelector`](mobile/lib/presentation/widgets/album/album_selector.widget.dart) filters that list with **All**, **Shared with**, **I am**, and **Auto albums**. Auto album tiles show the wand. Opening an auto album shows saved filters on [`AutoAlbumBanner`](mobile/lib/presentation/widgets/album/auto_album_banner.widget.dart). Album options also show **Change filters** and **Also keep photos I add**.
-- **Change filters** opens Search with the saved filters and a Save filters action. There is no Cancel control to leave that edit without saving.
-- Auto-album records live in local `Store` on this phone ([`mobile/lib/infrastructure/repositories/auto_album.repository.dart`](mobile/lib/infrastructure/repositories/auto_album.repository.dart)). Manual extras and manual excludes are stored only in those local records. Another phone, or official apps, see a normal album whose membership last changed when this family client synced.
-- CLIP / context Search with structured filters such as **Shared with**, **I am**, exclude, or only-this-person keeps one ranked page of up to 1000 results ([`mobile/lib/domain/services/search.service.dart`](mobile/lib/domain/services/search.service.dart)). An auto album from that Search can only keep that ranked set. A CLIP-only query without those structured filters can still use older smart-search pages.
-- The Albums tab hides a companion album when its parent is also in the current list. If both the parent and its companion are auto albums, the **Auto albums** filter can hide the companion auto album because the parent is also visible.
-- Sync runs when the family app starts, resumes, refreshes Albums, or opens an auto album ([`mobile/lib/pages/common/tab_shell.page.dart`](mobile/lib/pages/common/tab_shell.page.dart), [`mobile/lib/providers/app_life_cycle.provider.dart`](mobile/lib/providers/app_life_cycle.provider.dart)).
-- Immich albums have no saved-search or live-query field ([`server/src/schema/tables/album.table.ts`](server/src/schema/tables/album.table.ts)). `POST /api/albums` creates a normal album. Membership is only the assets currently in the album.
-- Web Search keeps up to five recent text terms in memory ([`web/src/lib/stores/search.svelte.ts`](web/src/lib/stores/search.svelte.ts)); that history is not a persisted filter combination and is not an album.
-- Immich CLIP **Smart Search** is text/context search, not a smart album.
-- This v3.4.3 repo includes user **Workflows** and core-plugin templates labeled **Smart album** (screenshots, missing timezone, location, receipts) ([`packages/plugin-core/manifest.json`](packages/plugin-core/manifest.json), [`web/src/lib/modals/WorkflowTemplatePickerModal.svelte`](web/src/lib/modals/WorkflowTemplatePickerModal.svelte)). Those workflows run on later asset events (create, metadata, OCR, tagged), add matching assets to a normal album, and do not remove assets that stop matching. They cannot express the full Search filter combination: people include/exclude, album AND, favorites, **Shared with**, **I am**, and the other Search chips. The person-recognized trigger is still commented out. The family Android app has no workflows UI. Do not depend on workflows or extra hosted jobs for this feature. Whether every hosted PixelUnion account exposes the web Workflows page is unconfirmed from this repo alone.
-- PixelUnion’s albums help page mentions automatic grouping by faces, places, and dates as “albums intelligents”; in this app that grouping is the People / places / timeline views, not a Search-filter album ([https://pixelunion.eu/fr/help/immich/albums/](https://pixelunion.eu/fr/help/immich/albums/)).
-- PixelUnion and Immich still do **not** keep a saved Search as a live automatic album on the server. This app keeps that Search locally and updates a normal album.
-
-**How it should look**
-
-1. The user builds a Search by combining any filters already available on Search.
-2. On that result view, next to **Select all**, add a button labeled **Add to automatic album**, or shorter **Auto album**. Preferred icon: a wand.
-3. The wand then offers two choices:
-   - create a **new** auto album, with a name
-   - **replace the filters** of an existing auto album with the current Search filters
-4. A new auto album is filled with the current matching photos, after loading every remaining Search page, the same way Select all already does.
-5. The album stays tied to that saved Search/filter combination. Later photos that match the same filters are added automatically.
-6. Creating a normal album from the current Search results, or from Select all, stays a one-time copy. An automatic album is the saved Search that keeps updating.
-7. On the **Albums** tab, the user can see every auto album. Add an **Auto albums** filter next to the existing **All** / **Shared with** / **I am** buttons, and mark those album tiles with the wand. Opening an auto album shows its saved filters.
-8. From an auto album, the user can change the associated filters. Open Search with those filters, edit them, then save the new combination back onto that album. Replacing filters from the Search wand does the same thing in the other direction.
-9. Manual extras are an option on each auto album, for example **Also keep photos I add**. When the option is off, the album follows the saved Search. When the option is on, matching photos are still added automatically, and photos the owner or an editor adds by hand stay in the album even if they do not match.
-10. Person use case: Search photos where one identified person appears, for example with the people filter or **Only this person**, then create an automatic album from that Search. Share that album with the matching PixelUnion user through existing album sharing (`PUT /api/albums/{id}/users`). New photos of that person join the same shared album. Face matches can be wrong, and a shared photo is shared in full, including other people in it.
-
-**How to implement**
-
-1. Store each auto album locally, keyed to the Immich album id: the saved `SearchFilter`, whether manual extras are allowed, and the asset ids the user added or removed by hand. Do not add a PixelUnion server table or album field.
-2. Create a normal Immich album with existing album APIs: `POST /api/albums`, then `PUT /api/albums/{id}/assets` for matches ([`mobile/lib/repositories/album_api_repository.dart`](mobile/lib/repositories/album_api_repository.dart), [`mobile/lib/domain/services/remote_album.service.dart`](mobile/lib/domain/services/remote_album.service.dart)). Replacing filters keeps the same album, name, and sharing, and only swaps the local `SearchFilter`.
-3. Re-run the saved Search with the existing Search APIs already used by mobile: `POST /api/search/metadata` with structured `filter`, and `POST /api/search/smart` when the saved query is context/CLIP search ([`mobile/lib/infrastructure/repositories/search_api.repository.dart`](mobile/lib/infrastructure/repositories/search_api.repository.dart)). Page through metadata results. Smart/context search has no cursor in this Immich version and returns a ranked page, so a CLIP automatic album can only keep that ranked set.
-4. Keep membership in sync with a **local watcher/job** on the phone: when the family app can run, re-search and update the album. Official web, PC, and PixelUnion apps still see a normal album. Membership updates when this family client syncs, not because the hosted server stores the Search.
-5. Existing APIs are enough for that client-driven design. A server-side live album that stays current with no family-app job would need a PixelUnion/Immich server change, because albums cannot store a saved Search. Do not add server routes. Do not depend on workflows.
-6. On [`AlbumsPage`](mobile/lib/presentation/pages/album.page.dart), add the **Auto albums** list filter in [`AlbumSelector`](mobile/lib/presentation/widgets/album/album_selector.widget.dart), using the local auto-album ids. On the album page and album options, show the saved filters and a **Change filters** action that opens Search through `searchPreFilterProvider`.
-7. After creating a person-filter automatic album, the user can share it with existing album-user APIs. Item 18 linking can later help pick the matching PixelUnion user. Sharing uses the existing album-user picker now.
-
-**Manual extras option**
-
-Immich albums only store the current asset list. They cannot tell an auto-added photo from a photo added by hand. Keep that distinction on the phone.
-
-Sync rule:
-
-1. Run the saved Search and collect matching asset ids.
-2. Add every match that is not already in the album, and that the user has not removed by hand.
-3. For each album photo that no longer matches:
-   - if **Also keep photos I add** is on, and that photo is in the local manual-add set, keep it
-   - otherwise remove it with `DELETE /api/albums/{id}/assets`
-4. When the owner or an editor uses **Add photos** on [`RemoteAlbumPage`](mobile/lib/presentation/pages/remote_album.page.dart), or **Add to album** from another view, record those ids as manual adds if the option is on.
-5. If the user removes a photo that still matches, record that id as a manual exclude so the next sync does not put it back. Adding it again clears the exclude.
-6. Changing or replacing filters re-runs this same sync. Manual extras stay when the option is on. Manual excludes stay until the user adds those photos again.
-7. If the option is turned off later, drop the manual-add set and remove extras that do not match. Ask for confirmation first.
-
-Default for a new auto album: option off, album follows the saved Search. The user can turn **Also keep photos I add** on when creating the album or later in album options.
-
-**Effort:** Medium. No PixelUnion server change for a local saved Search plus existing search, album add/remove, and album-share APIs.
+**Latest device test (2027-01-01):** See item 11. Filter tweaks are item 5.
 
 ---
 
@@ -740,10 +777,10 @@ These stay documented and unimplemented unless the family later self-hosts a ser
 | ------------------------------ | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | Viewer light                   | No fourth album role                                                                  | Not needed. Share the companion favorites album instead                                             |
 | Full DigiKam write/search      | Immich stores/searches only a subset; hosted users cannot run sidecar filesystem jobs | Not a priority. Save only fields `PUT /assets` and tags already support                             |
-| External-library folder import | `/api/libraries` is blocked                                                           | In-app create album from a selected local folder, after upload through the normal album API         |
-| Nested albums                  | Immich albums have no parent/child field                                              | Done: name children `{parent} > {album}` on the server; family app shows tap parent, then tap album |
+| External-library folder import | `/api/libraries` is blocked                                                           | In-app album sync or import from selected local folders, after upload through the normal album API  |
+| Nested albums                  | Immich albums have no parent/child field                                              | Name children `{parent} > {album}` on the server; family app shows tap parent, then tap album. If the parent album is missing, create it automatically. |
 
-Displaying and setting the existing **owner / editor / viewer** roles is **not** blocked. Favorites-only sharing, filename-date repair, and folder-to-album are **local**.
+Displaying and setting the existing **owner / editor / viewer** roles is **not** blocked. Favorites-only sharing, filename-date repair, and album folder sync are **local**.
 
 ---
 
@@ -766,7 +803,7 @@ Until then, keep Immich API metadata edits and filename-date repair.
 
 **Original request:** Avoir l'arbre généalogique relié (Geneanet par ex), notamment pour les dates de naissance + avoir la vue arbre
 
-**Status:** Later. See item 18 for linking a recognized person to a Geneanet id. Sharing that person’s photos is item 19: an automatic album from a Search filtered to that person, then share the album.
+**Status:** Later. See item 18 for linking a recognized person to a Geneanet id. Sharing that person’s photos is item 11: a person-filter album, then share the album.
 
 Possible future local design, not for now:
 
@@ -795,7 +832,7 @@ No server change is required for a read-only calendar overlay, but it is out of 
 
 **Original request:** having the ability to have subalbums
 
-**Status:** Naming workaround is in the app. See item 17. Access inheritance stays WIP and must not cascade.
+**Status:** Naming workaround is in the app. See item 17. Access inheritance stays WIP and must not cascade. Auto-creating a missing parent album is requested and not done.
 
 Keep the `{parent} > {album}` server names and the family-app tap-through. Do not auto-apply parent access changes to children.
 
@@ -803,24 +840,22 @@ Keep the `{parent} > {album}` server names and the family-app tap-through. Do no
 
 ## Suggested build order after this document
 
-1. Album access on photo details and album list; album-list access filters; show owner/editor/viewer.
+1. Album access on photo details and album list; show owner/editor/viewer.
 2. Select all in a view.
-3. Face profile photo and merge on Android.
-4. Combined search filters, then exclude / only-this / no-person filters.
-5. Companion albums, favorites-only sharing, and the one-time naming setting.
-6. In-app filename-date scan with pattern confirmation before any write.
+3. Face profile photo through **Set as**, after dropping **Select featured photo**; merge on Android.
+4. One shared filter system on Search, album views, people views, places views, favorites view, and the album list, including the Star rating, Favorites, In an album, In archive, **Shared with**, and **I am** tweaks.
+5. Companion albums and favorites-only sharing. Changing the naming convention asks whether to rename current albums, then adds the new marker and removes the old one.
+6. Filename-date repair on the same photo grid as the rest of the app, with pattern buttons for YY, YYYY, DD, MM, HH, and the second MM. Keep the date-repair rules in item 9b.
 7. Expand the metadata editor for fields existing APIs can save.
-8. In-app create album from a selected local folder.
+8. Albums as the organization unit: local-folder import or sync, filter rules, adding photos by hand, hidden description options, All / Auto / Sync, and **+** offering settings, sync, and auto after add assets.
 9. DigiKam file rewrite, genealogy, and calendar stay later.
-10. Sort by on On this device.
-11. Switch between PixelUnion servers.
+10. Sort by on On this device, Library > People, and Library > Places.
+11. Switch between PixelUnion servers, and add or remove accessible servers by hand.
 12. Group by Year.
-13. Source folder and target album.
-14. Subalbums via `{parent} > {album}` names.
-15. Device-test follow-ups are in the app: Photos-tab access overlay, featured photo picker and photo **Set as profile picture**, album filters All / Shared with / I am, Search **Shared with** / **I am**, background folder-to-album upload, **Import as album** on On this device, Folders Select all, auto-merge when a chosen person name already exists, and On this device sort. Device retest of those follow-ups is still needed.
-16. Item 8 implementation is in the app: role picker, change editor/viewer, favorites-only companion albums, and the naming setting. Item 17 access inheritance stays WIP and does not cascade. Device retest of item 8 is still needed.
-17. Item 18, linking recognized people, stays later and is not necessary. Photo sharing for an identified person belongs to item 19.
-18. Item 19 implementation is in the app: automatic albums tied to a saved Search, wand **Auto album** next to **Select all**, Auto albums filter on the Albums tab, change filters, replace filters from the Search wand, and **Also keep photos I add**. Membership updates with a local job on this phone. Remaining limits are listed under item 19. Device retest is still needed. Item 12 stays later.
+13. Subalbums via `{parent} > {album}` names. If no album exists whose name is the parent, create that parent album automatically. Access inheritance stays independent.
+14. Device-test follow-ups already in the app still need retest: Photos-tab access overlay, earlier featured-photo save path, album filters All / Shared with / I am, Search **Shared with** / **I am**, background folder-to-album upload, **Import as album** on On this device, Folders Select all, auto-merge when a chosen person name already exists, On this device sort, item 8 roles and companion albums, and the earlier auto-album client flow.
+15. Latest device test (2027-01-01) requested changes are not done: drop **Select featured photo** and use **Set as**; shared filters; naming-convention rename prompt; date-repair grid and pattern buttons; album sync and auto options in a hidden description block; People and Places sort; add/remove accessible servers; auto-create a missing parent album.
+16. Item 18, linking recognized people, stays later and is not necessary. A person-filter album belongs to item 11. Item 12 stays later.
 
 ## Out of scope until explicitly requested
 
