@@ -51,7 +51,8 @@ class SetProfilePictureAction extends ActionBuilder {
     final album = ref.read(currentRemoteAlbumProvider);
     final albumId = album?.id;
     final user = ref.read(currentUserProvider);
-    final canSetUserProfile = asset is RemoteAsset && user != null && asset.ownerId == user.id;
+    final currentAsset = asset;
+    final canSetUserProfile = currentAsset is RemoteAsset && user != null && currentAsset.ownerId == user.id;
     final canSetAlbumCover = albumId != null;
 
     if (!context.mounted) {
