@@ -582,7 +582,7 @@ People:
 
 Places:
 
-- closest, showing number of kms from current location. The user's sentence was cut off after "only available if location data is".
+- closest, showing number of kms from current location. The app must ask the user for location consent, either one time or all time. If the user refuses, they cannot sort by closest.
 - newest photo
 - item count, showing the count
 
@@ -594,14 +594,14 @@ Places:
 - Sort mode and reverse are stored in local album settings and applied by [`localAlbumProvider`](mobile/lib/providers/infrastructure/album.provider.dart).
 - The repository already supports `name`, `assetCount`, and `newestAsset` ([`mobile/lib/infrastructure/repositories/local_album.repository.dart`](mobile/lib/infrastructure/repositories/local_album.repository.dart)).
 - [`localAlbumPreviewProvider`](mobile/lib/providers/infrastructure/album.provider.dart) keeps the Library card on newest photos.
-- Library > People and Library > Places do not yet have Sort by.
+- Library > People and Library > Places do not yet have Sort by. Places closest does not yet ask for location consent.
 
 **How to implement**
 
 1. Keep Sort by on the On this device list: folder name, item count, and newest photo. Allow reverse order. Persist the choice locally.
 2. Keep the library preview card usable; it can follow the same sort or stay on newest photos.
 3. Add Sort by on Library > People: next birthday with the birthday date, newest photo, and item count with the count.
-4. Add Sort by on Library > Places: closest with km from current location, with the cutoff condition "only available if location data is"; newest photo; and item count with the count.
+4. Add Sort by on Library > Places: closest with km from current location, newest photo, and item count with the count. Ask for location consent, either one time or all time, before closest can be used. If the user refuses, they cannot sort by closest.
 
 **Effort:** Small. No server change.
 
@@ -681,7 +681,7 @@ Places:
 
 **Status:** Naming workaround is in the app. Access inheritance stays **WIP** and must not cascade. Latest device test (2027-01-01) asked that if no album exists whose name is the parent, the app create that parent album automatically. That auto-create is not done. **Workaround.** Immich albums stay a flat list. Nested albums are ordinary albums whose server names use `{parent} > {album}`. True nested albums still need a PixelUnion/Immich server change.
 
-**Latest device test (2027-01-01):** Support the case where there is no album named after the parent on the server. In this case, the app must create that parent album automatically. The user wrote "folder" for that missing parent name; this roadmap records it as the parent album. Access inheritance stays independent.
+**Latest device test (2027-01-01):** Support the case where there is no album named after the parent on the server. In this case, the app must create that parent album automatically. Access inheritance stays independent.
 
 **Current state**
 
