@@ -56,6 +56,13 @@ jobs:
           test/unit/filename_date/filename_date_repair_service_test.dart
           test/widgets/filename_date/filename_date_repair_page_test.dart
           test/presentation/pages/whats_new_page_test.dart
+          test/unit/utils/album_hidden_description_test.dart
+          test/unit/utils/album_favorites_rename_test.dart
+          test/unit/utils/companion_album_test.dart
+          test/unit/services/companion_album_service_test.dart
+          test/unit/auto_album/auto_album_service_test.dart
+          test/unit/auto_album/auto_album_membership_test.dart
+          test/unit/services/album_folder_sync_service_test.dart
           test/unit/people/people_sort_test.dart
           test/unit/places/place_sort_test.dart
           test/unit/album/local_album_sort_test.dart

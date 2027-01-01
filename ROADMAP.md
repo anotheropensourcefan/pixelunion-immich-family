@@ -304,7 +304,7 @@ Latest follow-up: one shared filter system, with the tweaks above. Album-list Au
 
 The family flow is: the owner still sees the whole original album; the other person is shared a companion album that contains only that album’s favorites. **Viewer light** is not needed. On the family Android app the owner still sees **one** album. The two server names only show up on PC, web, and official apps.
 
-**Status:** Implementation is in the app for 8a and 8b. Device retest is still needed. Latest device test (2027-01-01) asked that changing the naming convention prompt, before save, whether to rename current albums to the new convention. That prompt and rename are not done. Item 17 access inheritance stays independent and does not cascade. **Local / Existing API.**
+**Status:** Implementation is in the app for 8a and 8b. Changing the naming convention now asks, before save, whether to rename current albums. If accepted, the new marker is added and the old one is removed. Device retest is still needed. Item 17 access inheritance stays independent and does not cascade. **Local / Existing API.**
 
 **Device test:** Previous note was WIP. Role picker, change role, favorites-only companion albums, and the naming setting are now in the app. Device retest is still needed.
 
@@ -323,7 +323,7 @@ The family flow is: the owner still sees the whole original album; the other per
 
 ### 8b. Favorites-only share via companion album
 
-**Status:** Implementation is in the app. Share can send the original album or a favorites-only companion album. Naming is a setting. The family Android album list hides companion albums when the parent is visible. Latest request: changing that naming convention must ask, before save, whether to rename current albums. That rename prompt is not done. **Local / Existing API.** No server role change. Item 17 stays independent.
+**Status:** Implementation is in the app. Share can send the original album or a favorites-only companion album. Naming is a setting. Changing that naming convention asks, before save, whether to rename current albums. If accepted, current albums get the new marker and lose the old one. The family Android album list hides companion albums when the parent is visible. Device retest is still needed. **Local / Existing API.** No server role change. Item 17 stays independent.
 
 - For each family album, the Android app maintains a companion album that holds only that album’s favorites.
 - The owner keeps using the original album and sees every photo in it.
@@ -355,7 +355,7 @@ The family flow is: the owner still sees the whole original album; the other per
 **Current state**
 
 - [`CompanionAlbumService`](mobile/lib/domain/services/companion_album.service.dart) creates or finds the companion from the stored naming rule, keeps membership in sync with owner favorites, and renames the companion when the parent is renamed.
-- Settings > Albums holds the naming setting: which album is marked, prefix or suffix, and marker text. Default marker: ` 🤍`. Default marks the favorites album ([`mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart`](mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart)). Changing the convention does not yet ask whether to rename current albums.
+- Settings > Albums holds the naming setting: which album is marked, prefix or suffix, and marker text. Default marker: ` 🤍`. Default marks the favorites album ([`mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart`](mobile/lib/widgets/settings/album_settings/album_favorites_naming_settings.dart)). Saving a changed convention asks whether to rename current albums. If the user accepts, [`CompanionAlbumService.applyNamingChange`](mobile/lib/domain/services/companion_album.service.dart) adds the new marker and removes the old one.
 - Share offers **Share all** or **Share favorites only**. Favorites-only invites the companion album ([`mobile/lib/presentation/widgets/album/album_share.dart`](mobile/lib/presentation/widgets/album/album_share.dart)).
 - The family Android Albums tab, album pickers, and photo **Appears in** hide a companion when its parent is also visible. Official web, PC, and PixelUnion apps still show both server names.
 - Album options list favorites-only members under a separate heading when they are shared only on the companion.
@@ -497,7 +497,7 @@ This section merges items 11, 16, and 19, plus the album parts of the 2027-01-01
 - Item 16: when saving a local folder to an album, define a source and a target. Example: phone folder `Christmas` must go to album `Happy Christmas!`.
 - Item 19: Automatic albums. Use search, combine any filters accessible through search, then next to "select all", have a button "add to automatic album" or shorter "auto album" (a wand could be a great icon).
 
-**Status:** Earlier folder import, source/target mapping, and Search auto albums are in the app. Latest device test (2027-01-01) asked to treat the album as the organization unit. Current cloud backup cannot choose the destination album. Folder import is buggy and does not sync. The requested album model is not done. **Local / Existing API.** The linked desktop tool is the wrong primary tool for hosted PixelUnion.
+**Status:** Implementation is in the app. Any album can sync from one or more local folders and can have filter rules. Adding photos by hand is always allowed. Those options live in a hidden album-description block and are edited in album options. The album list shows sync and auto icons, and one button filters All / Auto / Sync. Creating an album with **+** offers settings, sync, and auto after add assets. Folder import keeps syncing, and a local folder can target an album. Device retest is still needed. **Local / Existing API.** The linked desktop tool is the wrong primary tool for hosted PixelUnion.
 
 **Device test**
 
@@ -516,9 +516,11 @@ The 2027-01-01 heading listed item 18 with 11, 16, and 19. The body of that note
 - **On this device** list rows, the opened local folder timeline, and the list app bar can start **Import as album** ([`mobile/lib/presentation/pages/local_album.page.dart`](mobile/lib/presentation/pages/local_album.page.dart), [`mobile/lib/presentation/pages/local_timeline.page.dart`](mobile/lib/presentation/pages/local_timeline.page.dart)).
 - After picking a local folder, the user can choose an existing album or create one with another name. The mapping is stored on `linkedRemoteAlbumId`. Changing the target moves that folder’s already uploaded photos. Example: source `Christmas` on the phone, target `Happy Christmas!` on the server.
 - [`SyncLinkedAlbumService`](mobile/lib/domain/services/sync_linked_album.service.dart) can create or reuse a remote album for a local folder without requiring the global `syncAlbums` backup setting, and can link by explicit album id when the names differ.
-- Current cloud backup cannot choose the destination album. Backup album sync still matches unlinked folders by the local folder name. Folder import is buggy and does not sync.
-- Search results show a wand **Auto album** next to **Select all** ([`mobile/lib/presentation/widgets/search/auto_album_timeline_button.widget.dart`](mobile/lib/presentation/widgets/search/auto_album_timeline_button.widget.dart)). The Albums tab has an **Auto albums** filter. An auto album can change filters. **Also keep photos I add** is optional and off by default.
-- Auto-album records live in local `Store` on this phone ([`mobile/lib/infrastructure/repositories/auto_album.repository.dart`](mobile/lib/infrastructure/repositories/auto_album.repository.dart)). Manual extras and manual excludes are stored only in those local records. Another phone, or official apps, see a normal album whose membership last changed when this family client synced.
+- Album options store sync folders and filter rules in a hidden description block ([`mobile/lib/domain/utils/album_hidden_description.dart`](mobile/lib/domain/utils/album_hidden_description.dart)). The family app hides that block and edits it only in album options.
+- Any album can sync from one or more local folders through [`AlbumFolderSyncService`](mobile/lib/domain/services/album_folder_sync.service.dart). Folder import writes the same sync rule, so later photos from that folder keep joining the album. A local folder can target an album whose name differs from the folder name.
+- Any album can have filter rules. An auto album is a normal album. Adding photos by hand is always allowed. Search **Auto album** still creates or replaces those rules.
+- Manual extras and manual excludes stay in local `Store` on this phone ([`mobile/lib/infrastructure/repositories/auto_album.repository.dart`](mobile/lib/infrastructure/repositories/auto_album.repository.dart)). Another phone, or official apps, see a normal album whose membership last changed when this family client synced.
+- The Albums tab shows sync and auto icons. One button filters **All** / **Auto** / **Sync**. Creating an album with **+** offers settings, sync, and auto after add assets.
 - **Change filters** opens Search with the saved filters and a Save filters action. There is no Cancel control to leave that edit without saving.
 - CLIP / context Search with structured filters such as **Shared with**, **I am**, exclude, or only-this-person keeps one ranked page of up to 1000 results ([`mobile/lib/domain/services/search.service.dart`](mobile/lib/domain/services/search.service.dart)). An auto album from that Search can only keep that ranked set.
 - Immich albums have no saved-search or live-query field ([`server/src/schema/tables/album.table.ts`](server/src/schema/tables/album.table.ts)). `POST /api/albums` creates a normal album. Membership is only the assets currently in the album.
@@ -567,7 +569,7 @@ The 2027-01-01 heading listed item 18 with 11, 16, and 19. The body of that note
 2. Show progress in a way that still lets the user browse photos, albums, and settings.
 3. Keep cancel available, and still open the album when the job finishes if the user is waiting for it.
 
-Latest follow-up: album options for sync and auto, hidden description storage, All / Auto / Sync, and **+** offering settings, sync, and auto after add assets. Current cloud backup cannot choose the destination album. Folder import is buggy and does not sync.
+Latest follow-up: album options for sync and auto, hidden description storage, All / Auto / Sync, and **+** offering settings, sync, and auto after add assets are in the app. Folder import now keeps syncing to the chosen album. Device retest is still needed.
 
 ---
 
@@ -675,7 +677,7 @@ Places:
 
 ## 16. Source folder and target album
 
-**Status:** Merged into item 11. The earlier mapping is in the app: after picking a local folder, the user can choose an existing album or create one with another name. Latest device test: current cloud backup cannot choose the destination album, and folder import is buggy and does not sync. The requested album sync options are not done.
+**Status:** Merged into item 11. After picking a local folder, the user can choose an existing album or create one with another name. Folder import now keeps that mapping as album sync. Device retest is still needed.
 
 **Device test:** Device retest of the source/target mapping is still useful.
 
@@ -769,7 +771,7 @@ Places:
 
 ## 19. Automatic albums
 
-**Status:** Merged into item 11. The earlier Search wand, Auto albums filter, change filters, and optional manual extras are in the app. Latest device test: any album can have filter rules, an auto album is a normal album, and adding photos by hand is always allowed. Those requested changes are not done.
+**Status:** Merged into item 11. Any album can have filter rules, an auto album is a normal album, and adding photos by hand is always allowed. Device retest is still needed.
 
 **Device test:** This item was a Missing proposal. The client flow is now in the app. Device retest is still needed.
 

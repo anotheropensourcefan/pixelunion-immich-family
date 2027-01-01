@@ -11,6 +11,7 @@ import 'package:immich_mobile/presentation/widgets/album/album_access_avatars.wi
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/album_folder_sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
@@ -36,7 +37,10 @@ class AlbumTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final albumThumbnailAsset = ref.watch(assetServiceProvider).getRemoteAsset(album.thumbnailAssetId ?? "");
     final userId = ref.watch(currentUserProvider.select((user) => user?.id));
-    final isAutoAlbum = ref.watch(autoAlbumProvider.select((records) => records.containsKey(album.id)));
+    final isAutoAlbum =
+        ref.watch(autoAlbumProvider.select((records) => records.containsKey(album.id))) ||
+        ref.watch(albumHasAutoProvider(album.id));
+    final isSyncAlbum = ref.watch(albumHasSyncProvider(album.id));
     final albums = ref.watch(remoteAlbumProvider.select((state) => state.albums));
     final companionIndex = ref.watch(companionAlbumIndexProvider);
     final subalbumCount = companionIndex.hideCompanions(SubalbumName.directChildren(album, albums)).length;
@@ -44,6 +48,10 @@ class AlbumTile extends ConsumerWidget {
     return LargeLeadingTile(
       title: Row(
         children: [
+          if (isSyncAlbum) ...[
+            Icon(Icons.sync, size: 16, color: context.colorScheme.primary),
+            const SizedBox(width: 4),
+          ],
           if (isAutoAlbum) ...[
             Icon(Icons.auto_fix_high, size: 16, color: context.colorScheme.primary),
             const SizedBox(width: 4),

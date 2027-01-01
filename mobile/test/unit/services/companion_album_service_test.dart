@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/services/companion_album.service.dart';
+import 'package:immich_mobile/domain/utils/album_favorites_naming.dart';
 import 'package:immich_mobile/domain/services/remote_album.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/remote_album.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
@@ -84,5 +85,31 @@ void main() {
     await sut.onParentRenamed(parent);
 
     verify(() => albumService.updateAlbum(companion.id, name: 'Ete 🤍')).called(1);
+  });
+
+  test('renames current albums when the naming convention changes', () async {
+    final parent = RemoteAlbumFactory.create(id: 'vacances', name: 'Vacances', ownerId: owner.id);
+    final companion = RemoteAlbumFactory.create(id: 'vacances-fav', name: 'Vacances 🤍', ownerId: owner.id);
+
+    await SettingsRepository.instance.write(.albumFavoritesMarkTarget, AlbumFavoritesMarkTarget.original);
+    await SettingsRepository.instance.write(.albumFavoritesMarkerPosition, AlbumFavoritesMarkerPosition.prefix);
+    await SettingsRepository.instance.write(.albumFavoritesMarkerText, '📀 ');
+    await SettingsRepository.instance.write(.albumCompanionAlbumIds, {parent.id: companion.id});
+
+    when(() => albumService.getAll()).thenAnswer((_) async => [parent, companion]);
+    when(() => albumService.updateAlbum(parent.id, name: '📀 Vacances')).thenAnswer(
+      (_) async => parent.copyWith(name: '📀 Vacances'),
+    );
+    when(() => albumService.updateAlbum(companion.id, name: 'Vacances')).thenAnswer(
+      (_) async => companion.copyWith(name: 'Vacances'),
+    );
+    when(() => albumService.get(parent.id)).thenAnswer((_) async => parent.copyWith(name: '📀 Vacances'));
+    when(() => repository.getFavoriteAssetIds(parent.id)).thenAnswer((_) async => []);
+    when(() => repository.getAssets(companion.id)).thenAnswer((_) async => []);
+
+    await sut.applyNamingChange(previous: const AlbumFavoritesNaming(), renameAlbums: true);
+
+    verify(() => albumService.updateAlbum(parent.id, name: '📀 Vacances')).called(greaterThanOrEqualTo(1));
+    verify(() => albumService.updateAlbum(companion.id, name: 'Vacances')).called(greaterThanOrEqualTo(1));
   });
 }
