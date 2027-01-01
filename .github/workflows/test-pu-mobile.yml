@@ -64,3 +64,5 @@ jobs:
           test/widgets/people/people_sort_button_test.dart
           test/widgets/places/place_sort_button_test.dart
           test/widgets/settings/accessible_servers_settings_test.dart
+          test/unit/utils/subalbum_name_test.dart
+          test/unit/services/subalbum_service_test.dart

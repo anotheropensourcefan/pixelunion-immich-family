@@ -5,6 +5,7 @@ import 'package:immich_mobile/domain/models/album/local_album_sort.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/services/local_album.service.dart';
 import 'package:immich_mobile/domain/services/remote_album.service.dart';
+import 'package:immich_mobile/domain/services/subalbum.service.dart';
 import 'package:immich_mobile/domain/utils/companion_album.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_album.repository.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
@@ -46,6 +47,10 @@ final remoteAlbumServiceProvider = Provider<RemoteAlbumService>(
 final remoteAlbumProvider = NotifierProvider<RemoteAlbumNotifier, RemoteAlbumState>(
   RemoteAlbumNotifier.new,
   dependencies: [remoteAlbumServiceProvider],
+);
+
+final subalbumServiceProvider = Provider<SubalbumService>(
+  (ref) => SubalbumService(ref.watch(remoteAlbumServiceProvider)),
 );
 
 final albumsContainingAssetProvider = FutureProvider.family<List<RemoteAlbum>, String>(

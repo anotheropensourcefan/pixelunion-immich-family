@@ -2467,6 +2467,7 @@
   "subalbum_name_contains_separator": "The name cannot contain \" > \"",
   "subalbum_rename_children_failed": "Some subalbums could not be renamed",
   "subalbums": "Subalbums",
+  "subalbums_count": "{count, plural, one {# subalbum} other {# subalbums}}",
   "submit": "Submit",
   "success": "Success",
   "suggestions": "Suggestions",
