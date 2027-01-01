@@ -6,9 +6,11 @@ import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_review.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:timezone/data/latest.dart';
 
 void main() {
   setUpAll(() async {
+    initializeTimeZones();
     await initializeDateFormatting('en');
   });
 

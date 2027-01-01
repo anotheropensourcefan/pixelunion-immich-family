@@ -47,7 +47,7 @@ class FilenameDateRepairService {
         return const FilenameDateReviewDecisions();
       }
       return FilenameDateReviewDecisions.fromJson(Map<String, dynamic>.from(decoded));
-    } on FormatException {
+    } catch (_) {
       return const FilenameDateReviewDecisions();
     }
   }
@@ -62,8 +62,8 @@ class FilenameDateRepairService {
       if (fromSettings.isNotEmpty) {
         return fromSettings;
       }
-    } on StateError {
-      // Settings may be unavailable in unit tests.
+    } catch (_) {
+      // Settings may be unavailable in unit tests, or the saved pattern may fail to read.
     }
 
     final raw = Store.tryGet(StoreKey.filenameDateDescriptionPattern);
@@ -271,7 +271,7 @@ class FilenameDateRepairService {
           })
           .nonNulls
           .toList(growable: false);
-    } on FormatException {
+    } catch (_) {
       return const [];
     }
   }
