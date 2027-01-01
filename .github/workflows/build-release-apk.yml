@@ -1,0 +1,97 @@
+name: Build release APK
+
+# Production sideload APK for PixelUnion Family. Uses the same mobile toolchain
+# as the debug APK workflow. Release signing falls back to the Android debug
+# keystore when mobile/android/key.jks is absent.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: build-release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  build-release-apk:
+    name: Build release APK
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message || '', '[skip ci]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Read family version
+        id: version
+        run: python3 .github/scripts/bump-mobile-family.py read | tee -a "$GITHUB_OUTPUT"
+
+      - name: Setup Mise
+        uses: immich-app/devtools/actions/use-mise@caac7f7e4298458a14238959504f411fc6cc7f06 # use-mise-action-v3.2.3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Mise for mobile
+        uses: immich-app/devtools/actions/use-mise@caac7f7e4298458a14238959504f411fc6cc7f06 # use-mise-action-v3.2.3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          working_directory: ./mobile
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: ''
+
+      - name: Install dependencies
+        run: mise //mobile:install:ci
+
+      # Generated OpenAPI, Drift, freezed and translation code is not committed.
+      - name: Perform codegen
+        run: mise //mobile:codegen
+
+      - name: Build release APK
+        working-directory: ./mobile
+        run: mise x -- flutter build apk --release
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-release.apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          apk="mobile/build/app/outputs/flutter-apk/app-release.apk"
+          tag="v${VERSION_NAME}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; leaving it unchanged."
+            exit 0
+          fi
+          notes=$(printf '%s\n' \
+            "First PixelUnion Family production release." \
+            "" \
+            "- Version name: ${VERSION_NAME}" \
+            "- versionCode: ${VERSION_CODE}" \
+            "- Package: app.pixelunion.family" \
+            "- Launcher name: PixelUnion Family" \
+            "- Signing: Android debug keystore, for sideloading" \
+            "" \
+            "This build includes nested subalbums, People and Places sort, photo date repair, album sync, Set as and merge display, and shared filters.")
+          gh release create "$tag" "$apk" \
+            --title "PixelUnion Family ${VERSION_NAME}" \
+            --notes "$notes"
