@@ -9,6 +9,7 @@ import 'package:immich_mobile/pages/common/large_leading_tile.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_access_avatars.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/album_folder_sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -33,11 +34,18 @@ class AlbumTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final albumThumbnailAsset = ref.watch(assetServiceProvider).getRemoteAsset(album.thumbnailAssetId ?? "");
     final userId = ref.watch(currentUserProvider.select((user) => user?.id));
-    final isAutoAlbum = ref.watch(autoAlbumProvider.select((records) => records.containsKey(album.id)));
+    final isAutoAlbum =
+        ref.watch(autoAlbumProvider.select((records) => records.containsKey(album.id))) ||
+        ref.watch(albumHasAutoProvider(album.id));
+    final isSyncAlbum = ref.watch(albumHasSyncProvider(album.id));
 
     return LargeLeadingTile(
       title: Row(
         children: [
+          if (isSyncAlbum) ...[
+            Icon(Icons.sync, size: 16, color: context.colorScheme.primary),
+            const SizedBox(width: 4),
+          ],
           if (isAutoAlbum) ...[
             Icon(Icons.auto_fix_high, size: 16, color: context.colorScheme.primary),
             const SizedBox(width: 4),

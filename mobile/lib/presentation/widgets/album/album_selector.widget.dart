@@ -22,6 +22,8 @@ import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart'
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset_share_overlay.provider.dart';
+import 'package:immich_mobile/domain/utils/album_hidden_description.dart';
+import 'package:immich_mobile/providers/infrastructure/album_folder_sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
@@ -60,6 +62,7 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
   AlbumSort sort = const AlbumSort(mode: AlbumSortMode.lastModified, isReverse: true);
   String? sharedWithUserId;
   String? sharedWithUserName;
+  AlbumKindFilter kindFilter = AlbumKindFilter.all;
 
   @override
   void initState() {
@@ -203,9 +206,15 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
         .read(remoteAlbumProvider.notifier)
         .searchAlbums(sortedAlbums, filter.query ?? '', userId, filter.mode, access, sharedWithUserId);
 
-    if (filter.mode == QuickFilterMode.autoAlbums) {
+    if (kindFilter == AlbumKindFilter.auto) {
       final autoAlbumIds = ref.read(autoAlbumProvider).keys.toSet();
-      filteredAlbums = filteredAlbums.where((album) => autoAlbumIds.contains(album.id)).toList();
+      filteredAlbums = filteredAlbums.where((album) {
+        return autoAlbumIds.contains(album.id) || AlbumHiddenDescription.parse(album.description).hasAuto;
+      }).toList();
+    } else if (kindFilter == AlbumKindFilter.sync) {
+      filteredAlbums = filteredAlbums
+          .where((album) => AlbumHiddenDescription.parse(album.description).hasSync)
+          .toList();
     }
 
     if (widget.groupSubalbums && (filter.query ?? '').isEmpty) {
@@ -256,6 +265,9 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
     ref.listen(autoAlbumProvider, (_, _) {
       unawaited(filterAlbums());
     });
+    ref.listen(albumHiddenOptionsProvider, (_, _) {
+      unawaited(filterAlbums());
+    });
 
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
@@ -279,6 +291,11 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
             onSearch: onSearch,
             searchController: searchController,
             showAutoAlbumsFilter: widget.groupSubalbums,
+            kindFilter: kindFilter,
+            onChangeKindFilter: (value) {
+              setState(() => kindFilter = value);
+              unawaited(filterAlbums());
+            },
           ),
           _QuickSortAndViewMode(
             isGrid: isGrid,
@@ -516,6 +533,8 @@ class _QuickFilterButtonRow extends StatelessWidget {
     required this.searchController,
     this.sharedWithUserName,
     this.showAutoAlbumsFilter = false,
+    this.kindFilter = AlbumKindFilter.all,
+    this.onChangeKindFilter,
   });
 
   final QuickFilterMode filterMode;
@@ -526,6 +545,8 @@ class _QuickFilterButtonRow extends StatelessWidget {
   final void Function(String, QuickFilterMode) onSearch;
   final TextEditingController searchController;
   final bool showAutoAlbumsFilter;
+  final AlbumKindFilter kindFilter;
+  final void Function(AlbumKindFilter)? onChangeKindFilter;
 
   bool get _isSharedWithSelected =>
       filterMode == QuickFilterMode.sharedWithMe || filterMode == QuickFilterMode.sharedWithPerson;
@@ -589,11 +610,41 @@ class _QuickFilterButtonRow extends StatelessWidget {
             ),
             if (showAutoAlbumsFilter)
               _QuickFilterButton(
-                label: context.t.auto_albums,
-                isSelected: filterMode == QuickFilterMode.autoAlbums,
+                label: switch (kindFilter) {
+                  AlbumKindFilter.auto => context.t.album_filter_kind_auto,
+                  AlbumKindFilter.sync => context.t.album_filter_kind_sync,
+                  AlbumKindFilter.all => context.t.album_filter_kind_all,
+                },
+                isSelected: kindFilter != AlbumKindFilter.all,
+                showMenu: true,
                 onTap: () {
-                  onChangeFilter(QuickFilterMode.autoAlbums);
-                  onSearch(searchController.text, QuickFilterMode.autoAlbums);
+                  unawaited(() async {
+                    final selected = await showModalBottomSheet<AlbumKindFilter>(
+                      context: context,
+                      builder: (context) => SafeArea(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ListTile(
+                              title: Text(context.t.album_filter_kind_all),
+                              onTap: () => Navigator.of(context).pop(AlbumKindFilter.all),
+                            ),
+                            ListTile(
+                              title: Text(context.t.album_filter_kind_auto),
+                              onTap: () => Navigator.of(context).pop(AlbumKindFilter.auto),
+                            ),
+                            ListTile(
+                              title: Text(context.t.album_filter_kind_sync),
+                              onTap: () => Navigator.of(context).pop(AlbumKindFilter.sync),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (selected != null) {
+                      onChangeKindFilter?.call(selected);
+                    }
+                  }());
                 },
               ),
           ],
@@ -965,7 +1016,12 @@ class _GridAlbumCard extends ConsumerWidget {
                   children: [
                     Row(
                       children: [
-                        if (ref.watch(autoAlbumProvider.select((records) => records.containsKey(album.id)))) ...[
+                        if (ref.watch(albumHasSyncProvider(album.id))) ...[
+                          Icon(Icons.sync, size: 14, color: context.colorScheme.primary),
+                          const SizedBox(width: 4),
+                        ],
+                        if (ref.watch(autoAlbumProvider.select((records) => records.containsKey(album.id))) ||
+                            ref.watch(albumHasAutoProvider(album.id))) ...[
                           Icon(Icons.auto_fix_high, size: 14, color: context.colorScheme.primary),
                           const SizedBox(width: 4),
                         ],

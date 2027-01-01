@@ -2,6 +2,7 @@ import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/domain/services/remote_album.service.dart';
 import 'package:immich_mobile/domain/utils/album_favorites_naming.dart';
+import 'package:immich_mobile/domain/utils/album_favorites_rename.dart';
 import 'package:immich_mobile/domain/utils/companion_album.dart';
 import 'package:immich_mobile/domain/utils/subalbum_name.dart';
 import 'package:immich_mobile/infrastructure/repositories/remote_album.repository.dart';
@@ -52,7 +53,7 @@ class CompanionAlbumService {
     return companion;
   }
 
-  Future<void> syncExisting() async {
+  Future<void> syncExisting({bool renameCompanions = true}) async {
     final user = _currentUser();
     if (user == null) {
       return;
@@ -73,7 +74,7 @@ class CompanionAlbumService {
 
       try {
         final expectedName = naming.companionNameFromParent(album.name);
-        if (companion.name != expectedName) {
+        if (renameCompanions && companion.name != expectedName) {
           await _albumService.updateAlbum(companion.id, name: expectedName);
         }
         await _rememberPair(album.id, companion.id);
@@ -161,6 +162,60 @@ class CompanionAlbumService {
   Future<void> applyNamingToExistingCompanions() async {
     await applyNamingToOwnedParents();
     await syncExisting();
+  }
+
+  /// Applies a naming-convention change. When [renameAlbums] is true, current
+  /// albums lose the old marker and receive the new one.
+  Future<void> applyNamingChange({
+    required AlbumFavoritesNaming previous,
+    required bool renameAlbums,
+  }) async {
+    if (renameAlbums) {
+      await renameAlbumsForNamingChange(previous);
+    }
+    await syncExisting(renameCompanions: renameAlbums);
+  }
+
+  Future<void> renameAlbumsForNamingChange(AlbumFavoritesNaming previous) async {
+    final user = _currentUser();
+    if (user == null) {
+      return;
+    }
+
+    final albums = await _albumService.getAll();
+    final oldIndex = CompanionAlbumIndex.build(albums: albums, naming: previous, storedPairs: storedPairs);
+    final renamed = <String, String>{};
+
+    for (final album in albums) {
+      if (album.ownerId != user.id) {
+        continue;
+      }
+
+      final isCompanion =
+          oldIndex.isCompanion(album.id) ||
+          (!oldIndex.parentToCompanion.containsKey(album.id) &&
+              previous.markTarget == AlbumFavoritesMarkTarget.favorites &&
+              AlbumFavoritesRename.hasMarker(album.name, previous));
+      final nextName = AlbumFavoritesRename.renamedName(
+        currentName: album.name,
+        isCompanion: isCompanion,
+        oldNaming: previous,
+        newNaming: naming,
+      );
+      if (nextName == album.name) {
+        continue;
+      }
+
+      try {
+        await _albumService.updateAlbum(album.id, name: nextName);
+        renamed[album.name] = nextName;
+        if (!isCompanion) {
+          await _renameDescendants(oldTitle: album.name, newTitle: nextName, albums: albums, ownerId: user.id);
+        }
+      } catch (error, stack) {
+        _logger.warning('Failed to rename album ${album.id} for the new favorites convention', error, stack);
+      }
+    }
   }
 
   Future<void> applyNamingToOwnedParents() async {

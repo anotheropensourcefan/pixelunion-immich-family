@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
+import 'package:immich_mobile/domain/utils/album_hidden_description.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/asset_share_overlay.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
@@ -110,7 +111,8 @@ class RemoteAlbumService {
       filtered = filtered
           .where(
             (album) =>
-                album.name.toLowerCase().contains(lowerQuery) || album.description.toLowerCase().contains(lowerQuery),
+                album.name.toLowerCase().contains(lowerQuery) ||
+                AlbumHiddenDescription.visible(album.description).toLowerCase().contains(lowerQuery),
           )
           .toList();
     }

@@ -38,6 +38,7 @@ void main() {
     registerFallbackValue(filter);
     registerFallbackValue(<String>[]);
     registerFallbackValue(UserFactory.createDto());
+    registerFallbackValue('');
   });
 
   setUp(() {
@@ -45,6 +46,17 @@ void main() {
     albumService = MockRemoteAlbumService();
     persistence = MemoryAutoAlbumPersistence();
     sut = AutoAlbumService(searchService, albumService, persistence);
+    when(() => albumService.get(any())).thenAnswer((invocation) async {
+      final id = invocation.positionalArguments.first as String;
+      return RemoteAlbumFactory.create(id: id);
+    });
+    when(() => albumService.getAll()).thenAnswer((_) async => [RemoteAlbumFactory.create(id: 'album-1')]);
+    when(
+      () => albumService.updateAlbum(any(), description: any(named: 'description')),
+    ).thenAnswer((invocation) async {
+      final id = invocation.positionalArguments.first as String;
+      return RemoteAlbumFactory.create(id: id, description: invocation.namedArguments[#description] as String?);
+    });
   });
 
   test('creates a normal album from every matching search page', () async {
@@ -73,11 +85,12 @@ void main() {
       ),
     ).thenAnswer((_) async => (added: 2, failed: 0));
 
-    final created = await sut.create(name: 'Mamie', owner: owner, filter: filter, keepManualAdds: false);
+    final created = await sut.create(name: 'Mamie', owner: owner, filter: filter, keepManualAdds: true);
 
     expect(created.id, 'album-1');
     expect(sut.recordFor('album-1')?.filter.filename, 'mamie');
-    expect(sut.recordFor('album-1')?.keepManualAdds, isFalse);
+    expect(sut.recordFor('album-1')?.keepManualAdds, isTrue);
+    verify(() => albumService.updateAlbum(created.id, description: any(named: 'description'))).called(1);
     verify(
       () => albumService.createAlbum(
         title: 'Mamie',
@@ -175,6 +188,23 @@ void main() {
         assetIds: any(named: 'assetIds'),
       ),
     );
+  });
+
+  test('loads filter rules from the hidden album description', () async {
+    persistence.records = {};
+    when(() => albumService.getAll()).thenAnswer(
+      (_) async => [
+        RemoteAlbumFactory.create(
+          id: 'album-1',
+          description: 'Visible\n--- filename : "mamie" ---',
+        ),
+      ],
+    );
+
+    await sut.discoverFromAlbums();
+
+    expect(sut.recordFor('album-1')?.filter.filename, 'mamie');
+    expect(sut.recordFor('album-1')?.keepManualAdds, isTrue);
   });
 
   test('does not change album membership when the saved Search fails', () async {

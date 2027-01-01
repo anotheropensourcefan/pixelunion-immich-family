@@ -10,6 +10,7 @@ import 'package:immich_mobile/domain/services/folder_album.service.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/providers/backup/asset_upload_progress.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/album_folder_sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/folder_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
@@ -77,6 +78,7 @@ class FolderAlbumJobNotifier extends Notifier<FolderAlbumJobState> {
           );
 
       try {
+        await ref.read(albumFolderSyncServiceProvider).attachFolder(result.album, localAlbum.name);
         await ref.read(remoteAlbumProvider.notifier).refresh();
       } catch (_) {
         // The album was created even if the list refresh fails.

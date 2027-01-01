@@ -1,26 +1,46 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
+import 'package:immich_mobile/domain/utils/album_hidden_description.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/models/auto_album/auto_album.model.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/album_folder_sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/auto_album_service.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
-import 'package:immich_mobile/utils/auto_album_membership.dart';
 
 export 'package:immich_mobile/providers/infrastructure/auto_album_service.provider.dart';
 
 class AutoAlbumNotifier extends Notifier<Map<String, AutoAlbumRecord>> {
   Map<String, AutoAlbumRecord> _load() {
+    Map<String, AutoAlbumRecord> stored;
     try {
-      return ref.read(autoAlbumPersistenceProvider).load();
+      stored = ref.read(autoAlbumPersistenceProvider).load();
     } catch (_) {
-      return {};
+      stored = {};
     }
+
+    final albums = ref.read(remoteAlbumProvider.select((state) => state.albums));
+    final merged = {...stored};
+    for (final album in albums) {
+      final options = AlbumHiddenDescription.parse(album.description);
+      if (!options.hasAuto) {
+        continue;
+      }
+      final current = merged[album.id];
+      merged[album.id] = (current ?? AutoAlbumRecord(albumId: album.id, filter: options.filter!)).copyWith(
+        filter: options.filter,
+        keepManualAdds: true,
+      );
+    }
+    return merged;
   }
 
   @override
-  Map<String, AutoAlbumRecord> build() => _load();
+  Map<String, AutoAlbumRecord> build() {
+    ref.watch(remoteAlbumProvider.select((state) => state.albums));
+    return _load();
+  }
 
   void reload() {
     state = _load();
@@ -30,7 +50,7 @@ class AutoAlbumNotifier extends Notifier<Map<String, AutoAlbumRecord>> {
 
   bool isAutoAlbum(String albumId) => state.containsKey(albumId);
 
-  Future<RemoteAlbum> create({required String name, required SearchFilter filter, required bool keepManualAdds}) async {
+  Future<RemoteAlbum> create({required String name, required SearchFilter filter, bool keepManualAdds = true}) async {
     final owner = ref.read(currentUserProvider);
     if (owner == null) {
       throw StateError('User not logged in');
@@ -42,7 +62,7 @@ class AutoAlbumNotifier extends Notifier<Map<String, AutoAlbumRecord>> {
           name: SettingsRepository.instance.appConfig.album.favoritesNaming.parentServerNameFromTyped(name),
           owner: owner,
           filter: filter,
-          keepManualAdds: keepManualAdds,
+          keepManualAdds: true,
         );
     await ref.read(remoteAlbumProvider.notifier).refresh();
     reload();
@@ -63,25 +83,7 @@ class AutoAlbumNotifier extends Notifier<Map<String, AutoAlbumRecord>> {
 
   Future<void> recordManualAdds(String albumId, Iterable<String> assetIds) async {
     try {
-      final persistence = ref.read(autoAlbumPersistenceProvider);
-      final records = persistence.load();
-      final current = records[albumId];
-      if (current == null) {
-        return;
-      }
-      final updated = recordManualAlbumAdd(
-        addedIds: assetIds.toSet(),
-        keepManualAdds: current.keepManualAdds,
-        manualAddIds: current.manualAddIds,
-        manualExcludeIds: current.manualExcludeIds,
-        autoAddedIds: current.autoAddedIds,
-      );
-      records[albumId] = current.copyWith(
-        manualAddIds: updated.manualAddIds,
-        manualExcludeIds: updated.manualExcludeIds,
-        autoAddedIds: updated.autoAddedIds,
-      );
-      await persistence.save(records);
+      await ref.read(autoAlbumServiceProvider).recordManualAdds(albumId, assetIds);
       reload();
     } catch (_) {
       // Local extras are best-effort; album membership already changed on the server.
@@ -90,25 +92,7 @@ class AutoAlbumNotifier extends Notifier<Map<String, AutoAlbumRecord>> {
 
   Future<void> recordManualRemoves(String albumId, Iterable<String> assetIds) async {
     try {
-      final persistence = ref.read(autoAlbumPersistenceProvider);
-      final records = persistence.load();
-      final current = records[albumId];
-      if (current == null) {
-        return;
-      }
-      final updated = recordManualAlbumRemove(
-        removedIds: assetIds.toSet(),
-        lastMatchIds: current.lastMatchIds,
-        manualAddIds: current.manualAddIds,
-        manualExcludeIds: current.manualExcludeIds,
-        autoAddedIds: current.autoAddedIds,
-      );
-      records[albumId] = current.copyWith(
-        manualAddIds: updated.manualAddIds,
-        manualExcludeIds: updated.manualExcludeIds,
-        autoAddedIds: updated.autoAddedIds,
-      );
-      await persistence.save(records);
+      await ref.read(autoAlbumServiceProvider).recordManualRemoves(albumId, assetIds);
       reload();
     } catch (_) {
       // Local extras are best-effort; album membership already changed on the server.
@@ -191,6 +175,12 @@ class AutoAlbumSyncWatcher extends Notifier<int> {
       await ref.read(autoAlbumProvider.notifier).syncAll();
     } catch (_) {
       // Membership updates when this client can reach the server.
+    }
+    try {
+      await ref.read(albumFolderSyncServiceProvider).syncAll();
+      await ref.read(remoteAlbumProvider.notifier).refresh();
+    } catch (_) {
+      // Folder sync continues the next time this client can run.
     }
     state = state + 1;
   }
