@@ -683,9 +683,9 @@ Places:
 
 **Original request:** having the ability to have subalbums. Low priority.
 
-**Status:** Naming workaround is in the app. Access inheritance stays **WIP** and must not cascade. Latest device test (2027-01-01) asked that if no album exists whose name is the parent, the app create that parent album automatically. That auto-create is not done. The user also asked: "Also add support for infinitely nested subalbums". The family app must support subalbums nested to any depth, not only one level. Infinitely nested subalbums are requested and not done. **Workaround.** Immich albums stay a flat list. Nested albums are ordinary albums whose server names use `{parent} > {album}`. True nested albums still need a PixelUnion/Immich server change.
+**Status:** Naming workaround is in the app. Access inheritance stays **WIP** and must not cascade. Latest device test (2027-01-01) asked that if no album exists whose name is the parent, the app create that parent album automatically. That auto-create is not done. The user also asked: "Also add support for infinitely nested subalbums". The family app must support subalbums nested to any depth, not only one level. Infinitely nested subalbums are requested and not done. The user also asked: "For albums with subalbums, show in the list of albums after \"0 items\" and before \"owned\", \"2 subalbums\"". On the album list, an album that has subalbums shows the subalbum count after the item count and before the ownership label. Example: "0 items", then "2 subalbums", then "owned". This album-list subalbum count is requested and not done. **Workaround.** Immich albums stay a flat list. Nested albums are ordinary albums whose server names use `{parent} > {album}`. True nested albums still need a PixelUnion/Immich server change.
 
-**Latest device test (2027-01-01):** Support the case where there is no album named after the parent on the server. In this case, the app must create that parent album automatically. Access inheritance stays independent. Also: "Also add support for infinitely nested subalbums". The family app must support subalbums nested to any depth, not only one level. Requested, not done.
+**Latest device test (2027-01-01):** Support the case where there is no album named after the parent on the server. In this case, the app must create that parent album automatically. Access inheritance stays independent. Also: "Also add support for infinitely nested subalbums". The family app must support subalbums nested to any depth, not only one level. Requested, not done. Also: "For albums with subalbums, show in the list of albums after \"0 items\" and before \"owned\", \"2 subalbums\"". On the album list, an album that has subalbums shows the subalbum count after the item count and before the ownership label. Example: "0 items", then "2 subalbums", then "owned". Requested, not done.
 
 **Current state**
 
@@ -695,6 +695,7 @@ Places:
 - Opening a parent shows its own photos and its direct child albums. A nested album title shows the leaf name. **Create subalbum** stores `{parent} > {leaf}` and does not copy parent sharing or roles.
 - The family app does not yet support subalbums nested to any depth. The current grouping is one level.
 - If a child is named `{parent} > {album}` and no album exists whose name is `{parent}`, the app does not yet create that parent album automatically.
+- Album list tiles and cards currently show the item count, then the ownership label. They do not show a subalbum count.
 - Renaming a nested album edits the leaf only. Renaming a parent rewrites descendant prefixes for albums the current user can update. Deleting a parent does not delete children; those children appear as orphans on the top-level list.
 - Access inheritance stays independent. Sharing a parent does **not** share children.
 
@@ -704,6 +705,7 @@ Places:
 - On the family Android app: tap `{parent}`, then tap `{album}`. The app hides the `{parent} > ` prefix and shows the nested albums inside the parent.
 - The family app must support subalbums nested to any depth, not only one level. Example: `Vacances > Plage > Matin`.
 - If no album exists whose name is the parent, create that parent album automatically.
+- On the album list, an album that has subalbums shows the subalbum count after the item count and before the ownership label. Example: "0 items", then "2 subalbums", then "owned". Requested, not done.
 - Changing a parent album’s settings, such as who has access, does **not** change the children. Access inheritance is still **WIP** and needs more thought before any cascade is built.
 
 **How it was implemented**
@@ -715,6 +717,7 @@ Places:
 5. Do not copy parent sharing, roles, or other settings onto children.
 6. If no album exists whose name is the parent, create that parent album automatically with existing album APIs.
 7. Support subalbums nested to any depth in the family app, using the same `{parent} > {album}` naming workaround. This is requested and not done.
+8. On the album list, an album that has subalbums shows the subalbum count after the item count and before the ownership label. Example: "0 items", then "2 subalbums", then "owned". This is requested and not done.
 
 **Effort:** Medium. True nested albums remain **Server** and blocked.
 
