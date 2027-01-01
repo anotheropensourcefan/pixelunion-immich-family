@@ -49,7 +49,10 @@ import 'package:immich_mobile/presentation/pages/download_info.page.dart';
 import 'package:immich_mobile/presentation/pages/edit/edit.page.dart';
 import 'package:immich_mobile/presentation/pages/favorite.page.dart';
 import 'package:immich_mobile/presentation/pages/feature_message/whats_new.page.dart';
+import 'package:immich_mobile/presentation/pages/filename_date_pattern_grid.page.dart';
 import 'package:immich_mobile/presentation/pages/filename_date_repair.page.dart';
+import 'package:immich_mobile/presentation/pages/filename_date_unmatched.page.dart';
+import 'package:immich_mobile/presentation/pages/filename_date_viewer.page.dart';
 import 'package:immich_mobile/presentation/pages/folder_album.page.dart';
 import 'package:immich_mobile/presentation/pages/library.page.dart';
 import 'package:immich_mobile/presentation/pages/local_album.page.dart';
@@ -198,6 +201,9 @@ class AppRouter extends RootStackRouter {
     AutoRoute(page: DownloadInfoRoute.page, guards: [_authGuard, _duplicateGuard]),
     AutoRoute(page: CleanupPreviewRoute.page, guards: [_authGuard, _duplicateGuard]),
     AutoRoute(page: FilenameDateRepairRoute.page, guards: [_authGuard, _duplicateGuard]),
+    AutoRoute(page: FilenameDatePatternRoute.page, guards: [_authGuard, _duplicateGuard]),
+    AutoRoute(page: FilenameDateUnmatchedRoute.page, guards: [_authGuard, _duplicateGuard]),
+    AutoRoute(page: FilenameDateViewerRoute.page, guards: [_authGuard, _duplicateGuard]),
     AutoRoute(page: FolderAlbumRoute.page, guards: [_authGuard, _duplicateGuard]),
     AutoRoute(page: SlideshowRoute.page, guards: [_authGuard, _duplicateGuard]),
     AutoRoute(page: MemoryListRoute.page, guards: [_authGuard, _duplicateGuard]),

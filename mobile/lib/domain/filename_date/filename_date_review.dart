@@ -95,6 +95,14 @@ String formatFilenameDateProposal(DateTime proposedAt) {
   return '${proposedAt.year.toString().padLeft(4, '0')}-${two(proposedAt.month)}-${two(proposedAt.day)} ${two(proposedAt.hour)}:${two(proposedAt.minute)}:${two(proposedAt.second)}';
 }
 
+DateTime? filenameDateDisplayDateTime(FilenameDateAsset asset) {
+  return filenameDateClockSource(asset);
+}
+
+bool filenameDateCurrentDiffers(FilenameDateCandidate candidate) {
+  return candidate.needsReview;
+}
+
 List<FilenameDateMatchLine> filenameDatePendingMatchLines(FilenameDatePatternGroup group) {
   return filenameDateMatchLines(group).where((line) => !line.skipped).toList(growable: false);
 }
@@ -108,7 +116,9 @@ List<FilenameDateMatchLine> filenameDateMatchLines(FilenameDatePatternGroup grou
         filename: candidate.asset.name,
         proposedAt: candidate.proposedAt,
         proposedDate: formatFilenameDateProposal(candidate.proposedAt),
-        skipped: candidate.alreadyMatches,
+        currentAt: filenameDateDisplayDateTime(candidate.asset),
+        skipped: !candidate.needsReview,
+        keptCurrent: candidate.keptCurrent,
       ),
   ];
 }
@@ -117,13 +127,17 @@ class FilenameDateMatchLine {
   final String filename;
   final DateTime proposedAt;
   final String proposedDate;
+  final DateTime? currentAt;
   final bool skipped;
+  final bool keptCurrent;
 
   const FilenameDateMatchLine({
     required this.filename,
     required this.proposedAt,
     required this.proposedDate,
+    this.currentAt,
     this.skipped = false,
+    this.keptCurrent = false,
   });
 
   String get summary => '$filename -> $proposedDate';
