@@ -64,6 +64,7 @@ Status labels used below:
 13. Group by Year.
 14. Subalbums via `{parent} > {album}` names. If no album exists whose name is the parent, create that parent album automatically.
 15. Later / not necessary: link recognized people to a server name, a phone contact, a Geneanet id, and a PixelUnion user.
+16. Settings What's new: two tabs, PixelUnion and PU Family. The PU Family tab lists every family feature added on top of PixelUnion.
 
 ---
 
@@ -769,6 +770,31 @@ Places:
 
 ---
 
+## 20. Settings What's new: PixelUnion and PU Family tabs
+
+**Original request:** In Settings, "what's new", have 2 tabs, one for PixelUnion, one for PU Family. The second tab must include all the features that are added on top of PixelUnion by this project. Explained well. Organized well.
+
+**Status:** Implementation is in the app. Settings > What's new has a **PixelUnion** tab and a **PU Family** tab. The PixelUnion tab keeps the existing PixelUnion release notes. The PU Family tab lists the family features added on top of PixelUnion, grouped and explained in English and French. **Local.**
+
+**Current state**
+
+- Settings opens [`WhatsNewPage`](mobile/lib/presentation/pages/feature_message/whats_new.page.dart).
+- The PixelUnion tab still shows the existing highlight cards from [`feature_message.model.dart`](mobile/lib/domain/models/feature_message.model.dart).
+- The PU Family tab lists family additions from this roadmap, grouped as albums and sharing, search and selection, people, dates and metadata, library and photo grid, and PixelUnion servers. That list includes album access, favorites-only sharing, subalbums, automatic albums, combined Search filters, Select all, featured photos, face merge, **Fix photo dates**, metadata edits, folder-to-album import, On this device sort, Group by Year, and switching PixelUnion servers.
+- Later ideas that are not in the app, such as DigiKam rewrite, genealogy, calendar, and linking recognized people, stay off this screen.
+
+**How to implement**
+
+1. Keep the existing What's new route from Settings.
+2. Add two tabs: **PixelUnion** and **PU Family**.
+3. Leave the PixelUnion highlight cards on the first tab.
+4. On the PU Family tab, list every family feature currently in the app, with a short explanation of where to find it and what it does.
+5. Keep English and French strings for this screen.
+
+**Effort:** Small. No server change.
+
+---
+
 ## Blocked on PixelUnion (need a server change)
 
 These stay documented and unimplemented unless the family later self-hosts a server this fork can change.
@@ -856,6 +882,7 @@ Keep the `{parent} > {album}` server names and the family-app tap-through. Do no
 14. Device-test follow-ups already in the app still need retest: Photos-tab access overlay, earlier featured-photo save path, album filters All / Shared with / I am, Search **Shared with** / **I am**, background folder-to-album upload, **Import as album** on On this device, Folders Select all, auto-merge when a chosen person name already exists, On this device sort, item 8 roles and companion albums, and the earlier auto-album client flow.
 15. Latest device test (2027-01-01) requested changes are not done: drop **Select featured photo** and use **Set as**; shared filters; naming-convention rename prompt; date-repair grid and pattern buttons; album sync and auto options in a hidden description block; People and Places sort; add/remove accessible servers; auto-create a missing parent album.
 16. Item 18, linking recognized people, stays later and is not necessary. A person-filter album belongs to item 11. Item 12 stays later.
+17. Item 20: Settings What's new has a PixelUnion tab and a PU Family tab. The PU Family tab lists the family features added on top of PixelUnion.
 
 ## Out of scope until explicitly requested
 
