@@ -43,5 +43,7 @@ void main() {
     expect(find.text('cabin'), findsNothing);
     expect(PuSavedServersService.find('cabin.pixelunion.eu'), isNull);
     expect(PuSavedServersService.find('family.pixelunion.eu'), isNotNull);
+
+    await tester.pump(const Duration(seconds: 4));
   });
 }

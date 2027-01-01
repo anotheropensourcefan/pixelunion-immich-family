@@ -30,6 +30,6 @@ void main() {
     expect(people.single.person.name, 'Alice');
     expect(people.single.person.birthDate, DateTime(1990, 5, 4));
     expect(people.single.assetCount, 2);
-    expect(people.single.newestPhotoAt, DateTime(2026, 6, 1));
+    expect(people.single.newestPhotoAt, DateTime.utc(2026, 6, 1));
   });
 }
