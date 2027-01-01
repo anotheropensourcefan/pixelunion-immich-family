@@ -57,6 +57,53 @@ void main() {
       expect(SubalbumName.displayName(parent, albums), 'Vacances');
     });
 
+    test('nests albums to any depth and keeps only the root at the top level', () {
+      final deep = RemoteAlbumFactory.create(id: 'matin', name: 'Vacances > Plage > Couchers > Matin');
+      final nested = [...albums, deep];
+
+      expect(SubalbumName.topLevelAlbums(nested).map((album) => album.name), ['Vacances', 'Missing > Plage', 'Family']);
+      expect(SubalbumName.directChildren(grandchild, nested).map((album) => album.name), [
+        'Vacances > Plage > Couchers > Matin',
+      ]);
+      expect(SubalbumName.displayName(deep, nested), 'Matin');
+      expect(SubalbumName.parentPath(deep.name), 'Vacances > Plage > Couchers');
+    });
+
+    test('counts only direct subalbums', () {
+      expect(SubalbumName.directChildCount(parent, albums), 2);
+      expect(SubalbumName.directChildCount(child, albums), 1);
+      expect(SubalbumName.directChildCount(grandchild, albums), 0);
+    });
+
+    test('puts the subalbum count after the item count and before ownership', () {
+      expect(
+        SubalbumName.listSubtitle(
+          itemsLabel: '0 items',
+          subalbumCount: 2,
+          subalbumsLabel: '2 subalbums',
+          ownershipLabel: 'owned',
+        ),
+        '0 items • 2 subalbums • owned',
+      );
+      expect(
+        SubalbumName.listSubtitle(
+          itemsLabel: '0 items',
+          subalbumCount: 0,
+          subalbumsLabel: '0 subalbums',
+          ownershipLabel: 'owned',
+        ),
+        '0 items • owned',
+      );
+    });
+
+    test('lists missing parent albums, including intermediate ancestors', () {
+      final deepOrphan = RemoteAlbumFactory.create(id: 'deep', name: 'A > B > C');
+
+      expect(SubalbumName.missingParentNames([deepOrphan, unrelated]), ['A', 'A > B']);
+      expect(SubalbumName.missingParentNames([parent, child, grandchild]), isEmpty);
+      expect(SubalbumName.missingParentNames([orphan]), ['Missing']);
+    });
+
     test('rewrites descendant prefixes when a parent is renamed', () {
       expect(
         SubalbumName.rewrittenDescendantName(
