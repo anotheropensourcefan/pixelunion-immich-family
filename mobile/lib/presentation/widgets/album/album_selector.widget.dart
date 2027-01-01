@@ -968,6 +968,9 @@ class _GridAlbumCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final albumThumbnailAsset = ref.watch(assetServiceProvider).getRemoteAsset(album.thumbnailAssetId ?? "");
+    final albums = ref.watch(remoteAlbumProvider.select((state) => state.albums));
+    final companionIndex = ref.watch(companionAlbumIndexProvider);
+    final subalbumCount = companionIndex.hideCompanions(SubalbumName.directChildren(album, albums)).length;
 
     return GestureDetector(
       onTap: () => onAlbumSelected(album),
@@ -1036,7 +1039,14 @@ class _GridAlbumCard extends ConsumerWidget {
                       ],
                     ),
                     Text(
-                      '${context.t.items_count(count: album.assetCount)} • ${album.ownerId != userId ? context.t.shared_by_user(user: album.ownerName) : context.t.owned}',
+                      SubalbumName.listSubtitle(
+                        itemsLabel: context.t.items_count(count: album.assetCount),
+                        subalbumCount: subalbumCount,
+                        subalbumsLabel: context.t.subalbums_count(count: subalbumCount),
+                        ownershipLabel: album.ownerId != userId
+                            ? context.t.shared_by_user(user: album.ownerName)
+                            : context.t.owned,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.textTheme.labelMedium?.copyWith(color: context.colorScheme.onSurfaceSecondary),

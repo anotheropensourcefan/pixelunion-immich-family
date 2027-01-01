@@ -10,6 +10,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_mobile/widgets/settings/accessible_servers_settings.dart';
 import 'package:immich_mobile/widgets/settings/advanced_settings.dart';
 import 'package:immich_mobile/widgets/settings/album_settings/album_favorites_naming_settings.dart';
 import 'package:immich_mobile/widgets/settings/filename_date_settings.dart';
@@ -35,6 +36,7 @@ enum SettingSection {
   freeUpSpace(Icons.cleaning_services_outlined),
   languages(Icons.language),
   networking(Icons.wifi),
+  servers(Icons.dns_outlined),
   notifications(Icons.notifications_none_rounded),
   passkeys(Icons.key_outlined),
   preferences(Icons.interests_outlined),
@@ -52,6 +54,7 @@ enum SettingSection {
     SettingSection.freeUpSpace => t.free_up_space,
     SettingSection.languages => t.language,
     SettingSection.networking => t.networking_settings,
+    SettingSection.servers => t.accessible_servers,
     SettingSection.notifications => t.notifications,
     SettingSection.passkeys => t.passkeys(count: 2),
     SettingSection.preferences => t.preferences_settings_title,
@@ -68,6 +71,7 @@ enum SettingSection {
     SettingSection.freeUpSpace => t.free_up_space_settings_subtitle,
     SettingSection.languages => t.setting_languages_subtitle,
     SettingSection.networking => t.networking_subtitle,
+    SettingSection.servers => t.accessible_servers_subtitle,
     SettingSection.notifications => t.setting_notifications_subtitle,
     SettingSection.passkeys => t.manage_your_passkeys,
     SettingSection.preferences => t.preferences_settings_subtitle,
@@ -84,6 +88,7 @@ enum SettingSection {
     SettingSection.freeUpSpace => const FreeUpSpaceSettings(),
     SettingSection.languages => const LanguageSettings(),
     SettingSection.networking => const NetworkingSettings(),
+    SettingSection.servers => const AccessibleServersSettings(),
     SettingSection.notifications => const NotificationSetting(),
     SettingSection.passkeys => const PasskeySettings(),
     SettingSection.preferences => const PreferenceSetting(),

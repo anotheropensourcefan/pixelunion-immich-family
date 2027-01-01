@@ -10,6 +10,7 @@ import 'package:immich_mobile/domain/models/config/cleanup_config.dart';
 import 'package:immich_mobile/domain/models/config/feature_message_config.dart';
 import 'package:immich_mobile/domain/models/config/filename_date_config.dart';
 import 'package:immich_mobile/domain/models/config/image_config.dart';
+import 'package:immich_mobile/domain/models/config/library_config.dart';
 import 'package:immich_mobile/domain/models/config/map_config.dart';
 import 'package:immich_mobile/domain/models/config/network_config.dart';
 import 'package:immich_mobile/domain/models/config/share_config.dart';
@@ -18,6 +19,8 @@ import 'package:immich_mobile/domain/models/config/theme_config.dart';
 import 'package:immich_mobile/domain/models/config/timeline_config.dart';
 import 'package:immich_mobile/domain/models/config/viewer_config.dart';
 import 'package:immich_mobile/domain/models/log.model.dart';
+import 'package:immich_mobile/domain/models/people_sort.dart';
+import 'package:immich_mobile/domain/models/place_sort.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/utils/album_favorites_naming.dart';
@@ -42,6 +45,7 @@ abstract class AppConfig with _$AppConfig {
     @Default(ViewerConfig()) ViewerConfig viewer,
     @Default(SlideshowConfig()) SlideshowConfig slideshow,
     @Default(AlbumConfig()) AlbumConfig album,
+    @Default(LibraryConfig()) LibraryConfig library,
     @Default(BackupConfig()) BackupConfig backup,
     @Default(NetworkConfig()) NetworkConfig network,
     @Default(ShareConfig()) ShareConfig share,
@@ -76,6 +80,11 @@ abstract class AppConfig with _$AppConfig {
             .albumFavoritesMarkerPosition => album.favoritesMarkerPosition,
             .albumFavoritesMarkerText => album.favoritesMarkerText,
             .albumCompanionAlbumIds => album.companionAlbumIds,
+            .peopleSortMode => library.peopleSortMode,
+            .peopleIsReverse => library.peopleIsReverse,
+            .placeSortMode => library.placeSortMode,
+            .placeIsReverse => library.placeIsReverse,
+            .placesLocationAllTime => library.placesLocationAllTime,
             .backupEnabled => backup.enabled,
             .backupUseCellularForVideos => backup.useCellularForVideos,
             .backupUseCellularForPhotos => backup.useCellularForPhotos,
@@ -145,6 +154,11 @@ abstract class AppConfig with _$AppConfig {
       ),
       .albumFavoritesMarkerText => copyWith(album: album.copyWith(favoritesMarkerText: value as String)),
       .albumCompanionAlbumIds => copyWith(album: album.copyWith(companionAlbumIds: value as Map<String, String>)),
+      .peopleSortMode => copyWith(library: library.copyWith(peopleSortMode: value as PeopleSortMode)),
+      .peopleIsReverse => copyWith(library: library.copyWith(peopleIsReverse: value as bool)),
+      .placeSortMode => copyWith(library: library.copyWith(placeSortMode: value as PlaceSortMode)),
+      .placeIsReverse => copyWith(library: library.copyWith(placeIsReverse: value as bool)),
+      .placesLocationAllTime => copyWith(library: library.copyWith(placesLocationAllTime: value as bool)),
       .backupEnabled => copyWith(backup: backup.copyWith(enabled: value as bool)),
       .backupUseCellularForVideos => copyWith(backup: backup.copyWith(useCellularForVideos: value as bool)),
       .backupUseCellularForPhotos => copyWith(backup: backup.copyWith(useCellularForPhotos: value as bool)),

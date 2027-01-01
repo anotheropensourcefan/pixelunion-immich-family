@@ -2,15 +2,18 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
+import 'package:immich_mobile/domain/utils/subalbum_name.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/pages/common/large_leading_tile.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_access_avatars.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
+import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/album_folder_sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/auto_album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 
@@ -38,6 +41,9 @@ class AlbumTile extends ConsumerWidget {
         ref.watch(autoAlbumProvider.select((records) => records.containsKey(album.id))) ||
         ref.watch(albumHasAutoProvider(album.id));
     final isSyncAlbum = ref.watch(albumHasSyncProvider(album.id));
+    final albums = ref.watch(remoteAlbumProvider.select((state) => state.albums));
+    final companionIndex = ref.watch(companionAlbumIndexProvider);
+    final subalbumCount = companionIndex.hideCompanions(SubalbumName.directChildren(album, albums)).length;
 
     return LargeLeadingTile(
       title: Row(
@@ -64,7 +70,12 @@ class AlbumTile extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${context.t.items_count(count: album.assetCount)} • ${isOwner ? context.t.owned : context.t.shared_by_user(user: album.ownerName)}',
+            SubalbumName.listSubtitle(
+              itemsLabel: context.t.items_count(count: album.assetCount),
+              subalbumCount: subalbumCount,
+              subalbumsLabel: context.t.subalbums_count(count: subalbumCount),
+              ownershipLabel: isOwner ? context.t.owned : context.t.shared_by_user(user: album.ownerName),
+            ),
             overflow: TextOverflow.ellipsis,
             style: context.textTheme.bodyMedium?.copyWith(color: context.colorScheme.onSurfaceSecondary),
           ),
