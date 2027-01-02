@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
 import 'package:immich_mobile/data/db/main/table/remote/exif.drift.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_tokens.dart';
 import 'package:immich_mobile/domain/services/filename_date_repair.service.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
@@ -132,5 +134,23 @@ void main() {
     final state = container.read(filenameDateRepairProvider);
     expect(state.loading, isFalse);
     expect(state.scan, isNotNull);
+  });
+
+  test('migrates a saved YYMMDD token pattern so scans keep matching', () async {
+    await Store.put(
+      StoreKey.filenameDateCustomPatterns,
+      '[{"id":"custom-yy","label":"YYMMDD","regex":"YYMMDD"}]',
+    );
+    final user = await ctx.newUser();
+    await ctx.newLocalAsset(name: '030123  confiture.png', createdAt: DateTime(2020, 1, 1, 8));
+
+    final result = await sut.scan(user.id);
+    final custom = sut.loadPatterns().firstWhere((pattern) => pattern.id == 'custom-yy');
+    expect(custom.regex, filenameDateTokensToRegex('YYMMDD'));
+    expect(custom.label, filenameDateTokensToRegex('YYMMDD'));
+    expect(result.groups.map((group) => group.pattern.id), contains('custom-yy'));
+    expect(result.groups.firstWhere((group) => group.pattern.id == 'custom-yy').candidates.single.match.year, 2003);
+    expect(builtinFilenameDatePatterns, isNotEmpty);
+    expect(matchFilenameDate('20261218 photo de mamie.jpg', builtinFilenameDatePatterns[3])?.day, 18);
   });
 }

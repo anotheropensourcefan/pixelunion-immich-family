@@ -11,6 +11,7 @@ import 'package:immich_mobile/domain/filename_date/filename_date_tokens.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_pattern_editor.dart';
+import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_tutorial.dart';
 import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_widgets.dart';
 import 'package:immich_mobile/providers/infrastructure/filename_date_repair.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
@@ -55,7 +56,7 @@ class FilenameDateRepairPage extends HookConsumerWidget {
     }
 
     Future<void> addCustomPattern() async {
-      final edited = await showFilenameDatePatternEditor(context, initial: 'YYYYMMDD');
+      final edited = await showFilenameDatePatternEditor(context, initial: '');
       if (edited == null || edited.isEmpty) {
         return;
       }
@@ -90,6 +91,11 @@ class FilenameDateRepairPage extends HookConsumerWidget {
         title: Text(context.t.filename_date_repair_short_title),
         actions: [
           IconButton(
+            tooltip: context.t.filename_date_repair_tutorial,
+            onPressed: () => unawaited(showFilenameDateTutorial(context)),
+            icon: const Icon(Icons.help_outline),
+          ),
+          IconButton(
             tooltip: context.t.filename_date_repair_reload,
             onPressed: repair.loading ? null : () => unawaited(runScan()),
             icon: const Icon(Icons.refresh),
@@ -106,6 +112,17 @@ class FilenameDateRepairPage extends HookConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   child: Text(context.t.filename_date_repair_intro, style: context.textTheme.bodyMedium),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () => unawaited(showFilenameDateTutorial(context)),
+                      icon: const Icon(Icons.help_outline),
+                      label: Text(context.t.filename_date_repair_tutorial),
+                    ),
+                  ),
                 ),
                 FilenameDateFilterBar(
                   datesToFixOnly: repair.datesToFixOnly,

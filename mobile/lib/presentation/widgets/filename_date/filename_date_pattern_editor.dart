@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_tokens.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/filename_date/filename_date_tutorial.dart';
 
 Future<String?> showFilenameDatePatternEditor(BuildContext context, {required String initial}) {
   return showDialog<String>(
@@ -33,18 +34,35 @@ class _FilenameDatePatternEditorDialogState extends State<FilenameDatePatternEdi
     super.dispose();
   }
 
-  void _insert(String token) {
+  void _insert(FilenameDateRegexInsert insert) {
     final selection = _controller.selection;
     final inserted = insertFilenameDateTokenAt(
       text: _controller.text,
       start: selection.start,
       end: selection.end,
-      token: token,
+      token: insert.text,
+      cursorBack: insert.cursorBack,
     );
     _controller.value = TextEditingValue(
       text: inserted.text,
       selection: TextSelection.collapsed(offset: inserted.cursor),
     );
+  }
+
+  String _tooltip(BuildContext context, FilenameDateRegexInsert insert) {
+    return switch (insert.label) {
+      r'\d' => context.t.filename_date_repair_insert_digit,
+      '{2}' => context.t.filename_date_repair_insert_repeat,
+      '(?<year>)' => context.t.filename_date_repair_insert_year_group,
+      '(?<month>)' => context.t.filename_date_repair_insert_month_group,
+      '(?<day>)' => context.t.filename_date_repair_insert_day_group,
+      '(?<hour>)' => context.t.filename_date_repair_insert_hour_group,
+      '(?<minute>)' => context.t.filename_date_repair_insert_minute_group,
+      '(?<second>)' => context.t.filename_date_repair_insert_second_group,
+      r'(?<!\d)' => context.t.filename_date_repair_insert_digit_behind,
+      r'(?!\d)' => context.t.filename_date_repair_insert_digit_ahead,
+      _ => insert.label,
+    };
   }
 
   @override
@@ -53,54 +71,40 @@ class _FilenameDatePatternEditorDialogState extends State<FilenameDatePatternEdi
       title: Text(context.t.filename_date_repair_edit_regex),
       content: SizedBox(
         width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _controller,
-              maxLines: 3,
-              autofocus: true,
-              decoration: InputDecoration(hintText: context.t.filename_date_repair_regex_hint),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _TokenButton(
-                  label: 'YY',
-                  tooltip: context.t.filename_date_repair_insert_yy,
-                  onPressed: () => _insert('YY'),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _controller,
+                maxLines: 3,
+                autofocus: true,
+                style: const TextStyle(fontFamily: 'monospace'),
+                decoration: InputDecoration(hintText: context.t.filename_date_repair_regex_hint),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final insert in filenameDateRegexInserts)
+                    _TokenButton(
+                      label: insert.label,
+                      tooltip: _tooltip(context, insert),
+                      onPressed: () => _insert(insert),
+                    ),
+                ],
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => showFilenameDateTutorial(context),
+                  child: Text(context.t.filename_date_repair_tutorial),
                 ),
-                _TokenButton(
-                  label: 'YYYY',
-                  tooltip: context.t.filename_date_repair_insert_yyyy,
-                  onPressed: () => _insert('YYYY'),
-                ),
-                _TokenButton(
-                  label: 'DD',
-                  tooltip: context.t.filename_date_repair_insert_dd,
-                  onPressed: () => _insert('DD'),
-                ),
-                _TokenButton(
-                  label: 'MM',
-                  tooltip: context.t.filename_date_repair_insert_month,
-                  onPressed: () => _insert('MM'),
-                ),
-                _TokenButton(
-                  label: 'HH',
-                  tooltip: context.t.filename_date_repair_insert_hh,
-                  onPressed: () => _insert('HH'),
-                ),
-                _TokenButton(
-                  label: 'MM',
-                  tooltip: context.t.filename_date_repair_insert_minute,
-                  onPressed: () => _insert('MM'),
-                ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
       actions: [
@@ -125,7 +129,14 @@ class _TokenButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: OutlinedButton(onPressed: onPressed, child: Text(label)),
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        ),
+        child: Text(label, style: const TextStyle(fontFamily: 'monospace')),
+      ),
     );
   }
 }

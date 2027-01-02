@@ -87,7 +87,9 @@ bool filenameDatePatternInputIsValid(String input) {
   if (compiled == null) {
     return false;
   }
-  return customRegexHasRequiredGroups(compiled) && tryCompileFilenameDateRegex(compiled) != null;
+  return filenameDatePatternLooksLikeRegex(compiled) &&
+      customRegexHasRequiredGroups(compiled) &&
+      tryCompileFilenameDateRegex(compiled) != null;
 }
 
 FilenameDateMatch? matchFilenameDate(String filename, FilenameDatePattern pattern) {
