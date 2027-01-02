@@ -35,6 +35,11 @@ void main() {
 
   setUp(() async {
     ctx = MediumRepositoryContext();
+    try {
+      await Store.dispose();
+    } on UnsupportedError {
+      // Store is not initialized before the first test.
+    }
     await StoreService.init(storeRepository: StoreRepository(ctx.db), listenUpdates: false);
     await SettingsRepository.ensureInitialized(ctx.db);
     sut = FilenameDateRepairService(ctx.db, MockAssetService(), MockActionService());
@@ -128,16 +133,20 @@ void main() {
         actionServiceProvider.overrideWithValue(MockActionService()),
       ],
     );
-    addTearDown(container.dispose);
+    try {
+      await container.read(filenameDateRepairProvider.notifier).scan(user.id);
 
-    await container.read(filenameDateRepairProvider.notifier).scan(user.id);
-
-    final state = container.read(filenameDateRepairProvider);
-    expect(state.loading, isFalse);
-    expect(state.scan, isNotNull);
+      final state = container.read(filenameDateRepairProvider);
+      expect(state.loading, isFalse);
+      expect(state.scan, isNotNull);
+    } finally {
+      container.dispose();
+    }
   });
 
   test('migrates a saved YYMMDD token pattern so scans keep matching', () async {
+    await Store.dispose();
+    await StoreService.init(storeRepository: StoreRepository(ctx.db), listenUpdates: false);
     await Store.put(
       StoreKey.filenameDateCustomPatterns,
       '[{"id":"custom-yy","label":"YYMMDD","regex":"YYMMDD"}]',
@@ -150,7 +159,10 @@ void main() {
     expect(custom.regex, filenameDateTokensToRegex('YYMMDD'));
     expect(custom.label, filenameDateTokensToRegex('YYMMDD'));
     expect(result.groups.map((group) => group.pattern.id), contains('custom-yy'));
-    expect(result.groups.firstWhere((group) => group.pattern.id == 'custom-yy').candidates.single.match.year, 2003);
+    expect(
+      result.groups.firstWhere((group) => group.pattern.id == 'custom-yy').candidates.single.match.year,
+      2003,
+    );
     expect(builtinFilenameDatePatterns, isNotEmpty);
     expect(matchFilenameDate('20261218 photo de mamie.jpg', builtinFilenameDatePatterns[3])?.day, 18);
   });
