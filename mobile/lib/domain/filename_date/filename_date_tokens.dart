@@ -1,5 +1,24 @@
-/// User-facing filename date tokens. The first MM is the month; the second MM is minutes.
-const filenameDateInsertTokens = <String>['YY', 'YYYY', 'DD', 'MM', 'HH', 'MM'];
+/// Regex pieces inserted by the pattern editor buttons.
+class FilenameDateRegexInsert {
+  const FilenameDateRegexInsert({required this.label, required this.text, this.cursorBack = 0});
+
+  final String label;
+  final String text;
+  final int cursorBack;
+}
+
+const filenameDateRegexInserts = <FilenameDateRegexInsert>[
+  FilenameDateRegexInsert(label: r'\d', text: r'\d'),
+  FilenameDateRegexInsert(label: '{2}', text: '{2}'),
+  FilenameDateRegexInsert(label: '(?<year>)', text: '(?<year>)', cursorBack: 1),
+  FilenameDateRegexInsert(label: '(?<month>)', text: '(?<month>)', cursorBack: 1),
+  FilenameDateRegexInsert(label: '(?<day>)', text: '(?<day>)', cursorBack: 1),
+  FilenameDateRegexInsert(label: '(?<hour>)', text: '(?<hour>)', cursorBack: 1),
+  FilenameDateRegexInsert(label: '(?<minute>)', text: '(?<minute>)', cursorBack: 1),
+  FilenameDateRegexInsert(label: '(?<second>)', text: '(?<second>)', cursorBack: 1),
+  FilenameDateRegexInsert(label: r'(?<!\d)', text: r'(?<!\d)'),
+  FilenameDateRegexInsert(label: r'(?!\d)', text: r'(?!\d)'),
+];
 
 bool filenameDatePatternLooksLikeRegex(String value) {
   return value.contains('(?<') || value.contains(r'\d') || value.contains('(?:');
@@ -15,6 +34,7 @@ bool filenameDateTokensHaveRequiredParts(String pattern) {
   required int start,
   required int end,
   required String token,
+  int cursorBack = 0,
 }) {
   var from = start;
   var to = end;
@@ -30,7 +50,8 @@ bool filenameDateTokensHaveRequiredParts(String pattern) {
   from = from.clamp(0, text.length);
   to = to.clamp(0, text.length);
   final next = text.replaceRange(from, to, token);
-  return (text: next, cursor: from + token.length);
+  final cursor = (from + token.length - cursorBack).clamp(0, next.length);
+  return (text: next, cursor: cursor);
 }
 
 String? compileFilenameDatePatternInput(String input) {
@@ -38,17 +59,43 @@ String? compileFilenameDatePatternInput(String input) {
   if (trimmed.isEmpty) {
     return null;
   }
-  if (filenameDatePatternLooksLikeRegex(trimmed)) {
-    return trimmed;
+  if (!filenameDatePatternLooksLikeRegex(trimmed)) {
+    return null;
   }
-  return filenameDateTokensToRegex(trimmed);
+  return trimmed;
 }
 
 String filenameDatePatternEditorText({required String label, required String regex}) {
-  if (!filenameDatePatternLooksLikeRegex(label) && filenameDateTokensHaveRequiredParts(label)) {
-    return label;
+  final migrated = migrateFilenameDateStoredPattern(label: label, regex: regex);
+  if (migrated.regex.trim().isNotEmpty) {
+    return migrated.regex;
   }
-  return filenameDateRegexToTokens(regex) ?? label;
+  return migrated.label;
+}
+
+({String label, String regex}) migrateFilenameDateStoredPattern({required String label, required String regex}) {
+  final trimmedRegex = regex.trim();
+  final trimmedLabel = label.trim();
+  if (_storedRegexHasRequiredGroups(trimmedRegex)) {
+    final labelLooksLikeTokens =
+        trimmedLabel.isNotEmpty &&
+        !filenameDatePatternLooksLikeRegex(trimmedLabel) &&
+        filenameDateTokensHaveRequiredParts(trimmedLabel);
+    return (
+      label: labelLooksLikeTokens ? trimmedRegex : (trimmedLabel.isEmpty ? trimmedRegex : trimmedLabel),
+      regex: trimmedRegex,
+    );
+  }
+
+  final converted = filenameDateTokensToRegex(trimmedLabel) ?? filenameDateTokensToRegex(trimmedRegex);
+  if (converted != null) {
+    return (label: converted, regex: converted);
+  }
+  return (label: trimmedLabel.isEmpty ? trimmedRegex : trimmedLabel, regex: trimmedRegex);
+}
+
+bool _storedRegexHasRequiredGroups(String regex) {
+  return regex.contains('(?<year>') && regex.contains('(?<month>') && regex.contains('(?<day>');
 }
 
 String? filenameDateTokensToRegex(String pattern) {

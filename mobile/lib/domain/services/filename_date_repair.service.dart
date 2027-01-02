@@ -7,6 +7,7 @@ import 'package:immich_mobile/domain/filename_date/filename_date_description.dar
 import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_pattern.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
+import 'package:immich_mobile/domain/filename_date/filename_date_tokens.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/asset.service.dart';
@@ -94,6 +95,7 @@ class FilenameDateRepairService {
     bool includeArchive = false,
     bool includeLocked = false,
   }) async {
+    await persistMigratedCustomPatterns();
     final assets = await loadOwnedAssets(userId, includeArchive: includeArchive, includeLocked: includeLocked);
     return scanFilenameDates(
       assets,
@@ -246,12 +248,32 @@ class FilenameDateRepairService {
     await saveDecisions(decisions.copyWith(handledLocalIds: {...decisions.handledLocalIds, asset.id}));
   }
 
+  Future<void> persistMigratedCustomPatterns() async {
+    final raw = Store.tryGet(StoreKey.filenameDateCustomPatterns);
+    if (raw == null || raw.isEmpty) {
+      return;
+    }
+    final loaded = _decodeCustomPatterns(raw, migrate: false);
+    final migrated = [for (final pattern in loaded) _migrateCustomPattern(pattern)];
+    final changed = loaded.length != migrated.length ||
+        loaded.asMap().entries.any((entry) {
+          final next = migrated[entry.key];
+          return entry.value.label != next.label || entry.value.regex != next.regex;
+        });
+    if (changed) {
+      await saveCustomPatterns(migrated);
+    }
+  }
+
   List<FilenameDatePattern> _loadCustomPatterns() {
     final raw = Store.tryGet(StoreKey.filenameDateCustomPatterns);
     if (raw == null || raw.isEmpty) {
       return const [];
     }
+    return _decodeCustomPatterns(raw, migrate: true);
+  }
 
+  List<FilenameDatePattern> _decodeCustomPatterns(String raw, {required bool migrate}) {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) {
@@ -267,13 +289,19 @@ class FilenameDateRepairService {
             if (id == null || regex == null || regex.isEmpty) {
               return null;
             }
-            return FilenameDatePattern(id: id, label: label ?? regex, regex: regex, builtin: false);
+            final pattern = FilenameDatePattern(id: id, label: label ?? regex, regex: regex, builtin: false);
+            return migrate ? _migrateCustomPattern(pattern) : pattern;
           })
           .nonNulls
           .toList(growable: false);
     } catch (_) {
       return const [];
     }
+  }
+
+  FilenameDatePattern _migrateCustomPattern(FilenameDatePattern pattern) {
+    final migrated = migrateFilenameDateStoredPattern(label: pattern.label, regex: pattern.regex);
+    return pattern.copyWith(label: migrated.label, regex: migrated.regex, builtin: false);
   }
 
   Iterable<List<T>> _chunks<T>(List<T> items, int size) sync* {

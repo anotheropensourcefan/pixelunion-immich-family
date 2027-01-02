@@ -124,6 +124,34 @@ void main() {
     expect(find.text('Error occurred'), findsNothing);
     expect(find.text('Fix photo dates'), findsOneWidget);
     expect(find.textContaining('Photos whose names contain a date'), findsOneWidget);
+    expect(find.text('Tutorial'), findsOneWidget);
+
+    await tester.tap(find.text('Tutorial'));
+    await tester.pumpAndSettle();
+    expect(find.text('How filename date patterns work'), findsOneWidget);
+    expect(find.textContaining('raw regular expression format only'), findsOneWidget);
+    expect(find.text(r'\d'), findsWidgets);
+    expect(find.text('{2}'), findsWidgets);
+    expect(find.textContaining('(?<year>)'), findsWidgets);
+    expect(find.textContaining('Year, month, and day groups are required.'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Advanced'));
+    await tester.tap(find.text('Advanced'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Add custom regex'));
+    await tester.tap(find.text('Add custom regex'));
+    await tester.pumpAndSettle();
+    expect(find.text('(?<year>) (?<month>) (?<day>)'), findsOneWidget);
+    expect(find.text(r'\d'), findsWidgets);
+    expect(find.text('{2}'), findsOneWidget);
+    expect(find.text('(?<year>)'), findsOneWidget);
+    expect(find.text('(?<month>)'), findsOneWidget);
+    expect(find.text('(?<day>)'), findsOneWidget);
+    expect(find.text('(?<hour>)'), findsOneWidget);
+    expect(find.text('YY'), findsNothing);
+    expect(find.text('YYYY'), findsNothing);
   });
 
   testWidgets('Fix photo dates opens when a dated photo has no localDateTime', (tester) async {

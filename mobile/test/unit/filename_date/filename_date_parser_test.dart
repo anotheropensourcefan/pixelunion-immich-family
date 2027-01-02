@@ -358,12 +358,118 @@ void main() {
     expect(inserted.cursor, 7);
   });
 
-  test('converts a named-group regex back to DD MM HH tokens', () {
+  test('inserts a named year group and places the cursor inside it', () {
+    final inserted = insertFilenameDateTokenAt(
+      text: r'\d{2}',
+      start: 0,
+      end: 0,
+      token: '(?<year>)',
+      cursorBack: 1,
+    );
+    expect(inserted.text, r'(?<year>)\d{2}');
+    expect(inserted.cursor, 8);
+  });
+
+  test('editor insert buttons expose regex pieces instead of YY MM tokens', () {
+    expect(
+      filenameDateRegexInserts.map((insert) => insert.label),
+      [
+        r'\d',
+        '{2}',
+        '(?<year>)',
+        '(?<month>)',
+        '(?<day>)',
+        '(?<hour>)',
+        '(?<minute>)',
+        '(?<second>)',
+        r'(?<!\d)',
+        r'(?!\d)',
+      ],
+    );
+  });
+
+  test('rejects token patterns and accepts raw regex with named groups', () {
+    expect(compileFilenameDatePatternInput('YYMMDD'), isNull);
+    expect(filenameDatePatternInputIsValid('YYMMDD'), isFalse);
+    expect(filenameDatePatternInputIsValid('DD-MM-YYYY'), isFalse);
+    const raw = r'(?<year>\d{2})(?<month>\d{2})(?<day>\d{2})';
+    expect(compileFilenameDatePatternInput(raw), raw);
+    expect(filenameDatePatternInputIsValid(raw), isTrue);
+    final match = matchFilenameDate(
+      '030123  confiture.png',
+      const FilenameDatePattern(id: 'saved', label: raw, regex: raw, builtin: false),
+    );
+    expect(match?.year, 2003);
+    expect(match?.month, 1);
+    expect(match?.day, 23);
+  });
+
+  test('migrates a saved YYMMDD token pattern to equivalent raw regex', () {
+    final migrated = migrateFilenameDateStoredPattern(label: 'YYMMDD', regex: 'YYMMDD');
+    expect(migrated.regex, filenameDateTokensToRegex('YYMMDD'));
+    expect(filenameDatePatternInputIsValid(migrated.regex), isTrue);
+    final match = matchFilenameDate(
+      '030123  confiture.png',
+      FilenameDatePattern(id: 'saved', label: migrated.label, regex: migrated.regex, builtin: false),
+    );
+    expect(match?.year, 2003);
+    expect(match?.month, 1);
+    expect(match?.day, 23);
+
+    final alreadyCompiled = migrateFilenameDateStoredPattern(
+      label: 'YYMMDD',
+      regex: filenameDateTokensToRegex('YYMMDD')!,
+    );
+    expect(alreadyCompiled.regex, filenameDateTokensToRegex('YYMMDD'));
+    expect(alreadyCompiled.label, filenameDateTokensToRegex('YYMMDD'));
+  });
+
+  test('reads YYMMDD from the first six digits of an eight-digit filename date', () {
+    final regex = filenameDateTokensToRegex('YYMMDD')!;
+    final match = matchFilenameDate(
+      'lesrepliquesofficiel-03072024-0001.mp4',
+      FilenameDatePattern(id: 'yy', label: 'YYMMDD', regex: regex, builtin: false),
+    );
+    expect(match?.year, 2003);
+    expect(match?.month, 7);
+    expect(match?.day, 20);
+  });
+
+  test('bounded six-digit regex leaves an eight-digit filename date unmatched', () {
+    const regex = r'(?<!\d)(?<year>\d{2})(?<month>\d{2})(?<day>\d{2})(?!\d)';
+    expect(
+      matchFilenameDate(
+        'lesrepliquesofficiel-03072024-0001.mp4',
+        const FilenameDatePattern(id: 'bounded', label: 'bounded', regex: regex, builtin: false),
+      ),
+      isNull,
+    );
+  });
+
+  test('opens the pattern editor on the stored regex', () {
     expect(
       filenameDateRegexToTokens(r'(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})'),
       'YYYYMMDD',
     );
-    expect(filenameDatePatternEditorText(label: 'YYYY-MM-DD', regex: 'unused'), 'YYYY-MM-DD');
+    expect(
+      filenameDatePatternEditorText(label: 'YYYY-MM-DD', regex: r'(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})'),
+      r'(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})',
+    );
+    expect(
+      filenameDatePatternEditorText(
+        label: 'YYYYMMDD',
+        regex: r'(?<!\d)(?<year>(?:19|20)\d{2})(?<month>0[1-9]|1[0-2])(?<day>0[1-9]|[12]\d|3[01])(?!\d)',
+      ),
+      r'(?<!\d)(?<year>(?:19|20)\d{2})(?<month>0[1-9]|1[0-2])(?<day>0[1-9]|[12]\d|3[01])(?!\d)',
+    );
+  });
+
+  test('builtin filename date patterns still match their sample names', () {
+    expect(matchFilenameDate('IMG_20240102_153045.jpg', builtinFilenameDatePatterns[0])?.year, 2024);
+    expect(matchFilenameDate('IMG-20261218-WA0001.jpg', builtinFilenameDatePatterns[1])?.month, 12);
+    expect(matchFilenameDate('2026-12-18 photo.jpg', builtinFilenameDatePatterns[2])?.day, 18);
+    expect(matchFilenameDate('20261218 photo de mamie.jpg', builtinFilenameDatePatterns[3])?.year, 2026);
+    expect(matchFilenameDate('18-12-2026 mamie.jpg', builtinFilenameDatePatterns[4])?.day, 18);
   });
 
   test('keeps already matching calendar dates hidden and never treats a rename as required', () {
