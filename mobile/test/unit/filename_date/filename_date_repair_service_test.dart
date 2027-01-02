@@ -35,11 +35,6 @@ void main() {
 
   setUp(() async {
     ctx = MediumRepositoryContext();
-    try {
-      await Store.dispose();
-    } on UnsupportedError {
-      // Store is not initialized before the first test.
-    }
     await StoreService.init(storeRepository: StoreRepository(ctx.db), listenUpdates: false);
     await SettingsRepository.ensureInitialized(ctx.db);
     sut = FilenameDateRepairService(ctx.db, MockAssetService(), MockActionService());
@@ -145,8 +140,6 @@ void main() {
   });
 
   test('migrates a saved YYMMDD token pattern so scans keep matching', () async {
-    await Store.dispose();
-    await StoreService.init(storeRepository: StoreRepository(ctx.db), listenUpdates: false);
     await Store.put(
       StoreKey.filenameDateCustomPatterns,
       '[{"id":"custom-yy","label":"YYMMDD","regex":"YYMMDD"}]',
