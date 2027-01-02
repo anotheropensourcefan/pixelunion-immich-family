@@ -6,6 +6,7 @@ import 'package:immich_mobile/data/db/main/table/remote/exif.drift.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_parser.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_scanner.dart';
 import 'package:immich_mobile/domain/filename_date/filename_date_tokens.dart';
+import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/filename_date_repair.service.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';

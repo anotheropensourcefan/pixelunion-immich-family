@@ -20,9 +20,6 @@ const filenameDateRegexInserts = <FilenameDateRegexInsert>[
   FilenameDateRegexInsert(label: r'(?!\d)', text: r'(?!\d)'),
 ];
 
-/// Legacy token names kept only to migrate patterns saved before raw regex input.
-const filenameDateInsertTokens = <String>['YY', 'YYYY', 'DD', 'MM', 'HH', 'MM'];
-
 bool filenameDatePatternLooksLikeRegex(String value) {
   return value.contains('(?<') || value.contains(r'\d') || value.contains('(?:');
 }
